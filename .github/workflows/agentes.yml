@@ -1,0 +1,57 @@
+# Roda os agentes de graça no GitHub Actions. Horários em UTC (Brasília = UTC-3).
+name: agentes-acheipromors
+
+on:
+  schedule:
+    - cron: "7 10-23 * * *"        # ciclo: 7h às 20h de Brasília, de hora em hora
+    - cron: "7 0-1 * * *"          # ciclo: 21h e 22h de Brasília
+    - cron: "23 0,12,15,18,21 * * *"  # instagram: 9h, 12h, 15h, 18h e 21h de Brasília
+    - cron: "41 10,15,22 * * *"    # whatsapp: lotes às 7h, 12h e 19h de Brasília
+    - cron: "37 1 * * *"           # relatório: 22h37 de Brasília
+  workflow_dispatch:
+    inputs:
+      modo:
+        description: "ciclo | instagram | whatsapp | relatorio"
+        required: true
+        default: ciclo
+
+concurrency:
+  group: agentes-${{ github.event.schedule || github.event.inputs.modo }}
+  cancel-in-progress: false
+
+jobs:
+  rodar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - run: pip install -r requirements.txt
+
+      - name: Escolher modo
+        id: modo
+        run: |
+          case "${{ github.event.schedule }}" in
+            "23 0,12,15,18,21 * * *") echo "modo=instagram" >> "$GITHUB_OUTPUT" ;;
+            "41 10,15,22 * * *")      echo "modo=whatsapp"  >> "$GITHUB_OUTPUT" ;;
+            "37 1 * * *")             echo "modo=relatorio" >> "$GITHUB_OUTPUT" ;;
+            "")                       echo "modo=${{ github.event.inputs.modo }}" >> "$GITHUB_OUTPUT" ;;
+            *)                        echo "modo=ciclo"     >> "$GITHUB_OUTPUT" ;;
+          esac
+
+      - name: Rodar agente (${{ steps.modo.outputs.modo }})
+        run: python main.py ${{ steps.modo.outputs.modo }}
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
+          SHOPEE_APP_ID: ${{ secrets.SHOPEE_APP_ID }}
+          SHOPEE_SECRET: ${{ secrets.SHOPEE_SECRET }}
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CANAL: ${{ secrets.TELEGRAM_CANAL }}
+          TELEGRAM_ADMIN_CHAT: ${{ secrets.TELEGRAM_ADMIN_CHAT }}
+          IG_USER_ID: ${{ secrets.IG_USER_ID }}
+          IG_ACCESS_TOKEN: ${{ secrets.IG_ACCESS_TOKEN }}
+          LINK_GRUPO: ${{ secrets.LINK_GRUPO }}

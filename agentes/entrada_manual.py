@@ -1,0 +1,128 @@
+"""Entrada manual: você manda para o bot no Telegram uma oferta do Mercado Livre, Amazon ou qualquer loja,
+e os agentes fazem o resto (arte, posts, fila do WhatsApp).
+
+Formato da mensagem (pode mandar com ou sem foto; com foto, use a legenda):
+
+    Fone JBL Tune 520BT
+    199,90 > 129,90
+    https://mercadolivre.com/sec/xxxx
+
+Comandos: /status  /ajuda
+"""
+import hashlib
+import re
+
+from . import config
+
+RE_URL = re.compile(r"https?://\S+")
+RE_PRECO = re.compile(r"(?:R\$\s*)?(\d{1,3}(?:\.\d{3})*,\d{2}|\d+(?:[.,]\d{2})?)")
+
+LOJAS = {
+    "mercadolivre": "mercadolivre", "mercadolibre": "mercadolivre", "meli.la": "mercadolivre",
+    "amazon": "amazon", "amzn": "amazon", "shopee": "shopee", "shp.ee": "shopee",
+    "magazineluiza": "magalu", "magalu": "magalu", "aliexpress": "aliexpress", "americanas": "americanas",
+}
+
+AJUDA = (
+    "<b>Como cadastrar uma oferta manual</b>\n"
+    "Mande (com ou sem foto):\n\n"
+    "<code>Nome do produto\n199,90 > 129,90\nhttps://seu-link-de-afiliado</code>\n\n"
+    "A primeira linha é o nome, depois <i>preço antigo &gt; preço atual</i> e o link de afiliado.\n"
+    "Comandos: /status"
+)
+
+
+def _preco(txt):
+    txt = txt.strip()
+    if "," in txt:
+        txt = txt.replace(".", "").replace(",", ".")
+    return float(txt)
+
+
+def detectar_loja(url):
+    u = url.lower()
+    for chave, loja in LOJAS.items():
+        if chave in u:
+            return loja
+    return "outra"
+
+
+def interpretar(texto):
+    """Extrai nome, preços e link de uma mensagem livre. Devolve None se não houver link."""
+    if not texto:
+        return None
+    urls = RE_URL.findall(texto)
+    if not urls:
+        return None
+    link = urls[0].rstrip(").,")
+    sem_url = RE_URL.sub("", texto)
+    linhas = [l.strip() for l in sem_url.splitlines() if l.strip()]
+
+    precos, nome = [], None
+    for linha in linhas:
+        achados = RE_PRECO.findall(linha)
+        resto = RE_PRECO.sub("", linha.lower())
+        resto = re.sub(r"r\$|\bde\b|\bpor\b|[>→\-/|:\s]", "", resto)
+        if achados and not resto:  # linha só com preços
+            precos += [_preco(p) for p in achados]
+        elif nome is None:
+            nome = linha
+    if not precos:  # tudo numa linha só: "Echo Dot 5 por 279,00 https://..."
+        estritos = re.findall(r"R\$\s*\d[\d.]*(?:,\d{2})?|\d[\d.]*,\d{2}", sem_url)
+        precos = [_preco(p.replace("R$", "")) for p in estritos]
+        if precos:
+            antes = re.split(r"R\$\s*\d|\d[\d.]*,\d{2}", sem_url.strip(), maxsplit=1)[0]
+            nome = re.sub(r"\s+(só|por|de|apenas|a partir de)\s*$", "", antes.strip(), flags=re.I) or nome
+    if not precos:
+        return None
+    preco = min(precos)
+    antigo = max(precos) if len(precos) > 1 and max(precos) > preco else None
+    desconto = round((1 - preco / antigo) * 100, 1) if antigo else 0
+    oid = "manual:" + hashlib.sha1(link.encode()).hexdigest()[:12]
+    return {
+        "id": oid, "loja": detectar_loja(link), "nome": (nome or "Oferta")[:140], "preco": preco,
+        "preco_antigo": antigo, "desconto_pct": desconto, "comissao_pct": None, "vendas": None,
+        "avaliacao": None, "imagem_url": None, "link_afiliado": link, "categoria": "manual", "origem": "manual",
+    }
+
+
+def processar(db, tg, log=print):
+    """Lê as mensagens novas do seu chat com o bot e cadastra as ofertas."""
+    admin = str(config.TELEGRAM_ADMIN_CHAT or "")
+    offset = db.get_estado("telegram_offset")
+    atualizacoes = tg.atualizacoes(int(offset) if offset else None)
+    cadastradas = 0
+    for upd in atualizacoes:
+        db.set_estado("telegram_offset", upd["update_id"] + 1)
+        msg = upd.get("message") or {}
+        chat = str((msg.get("chat") or {}).get("id", ""))
+        if not admin:
+            log(f"  Mensagem recebida do chat {chat}. Coloque esse número em TELEGRAM_ADMIN_CHAT.")
+            continue
+        if chat != admin:
+            continue  # ignora estranhos
+        texto = msg.get("text") or msg.get("caption") or ""
+        if texto.startswith("/start") or texto.startswith("/ajuda"):
+            tg.texto(admin, AJUDA)
+            continue
+        if texto.startswith("/status"):
+            aprovadas = len(db.ofertas("aprovada", 200))
+            tg.texto(admin, f"🤖 Agentes ativos. Ofertas aprovadas na fila: <b>{aprovadas}</b>")
+            continue
+        oferta = interpretar(texto)
+        if not oferta:
+            tg.texto(admin, "Não entendi essa oferta. Mande /ajuda para ver o formato.")
+            continue
+        if msg.get("photo"):
+            foto = tg.baixar_foto(msg["photo"][-1]["file_id"])
+            oferta["imagem_url"] = db.enviar_arte(f"produtos/{oferta['id'].replace(':', '_')}.jpg", foto)
+        # manual = você já escolheu: entra aprovada e com prioridade alta
+        oferta.update(status="aprovada", score=90 + (oferta["desconto_pct"] or 0) / 10, desconto_real=False,
+                      motivo="cadastrada manualmente")
+        db.salvar_oferta(oferta)
+        db.registrar_preco(oferta["id"], oferta["preco"])
+        cadastradas += 1
+        tg.texto(admin, f"✅ Cadastrada: <b>{oferta['nome']}</b> por R$ {oferta['preco']:.2f} ({oferta['loja']}). "
+                        "Entra na próxima rodada de publicação.")
+    log(f"Entrada manual: {cadastradas} ofertas cadastradas")
+    return cadastradas

@@ -1,0 +1,80 @@
+"""Central dos agentes do acheipromors.
+
+Uso:
+  python main.py ciclo       -> lê ofertas manuais, caça na Shopee, filtra e publica no canal do Telegram
+  python main.py instagram   -> publica a melhor oferta do momento no Instagram (post + story)
+  python main.py whatsapp    -> manda o lote do WhatsApp para o seu Telegram (você só encaminha)
+  python main.py relatorio   -> manda o resumo do dia (publicações + comissões da Shopee)
+  python main.py simular     -> testa tudo com dados falsos, sem internet (artes vão para a pasta saida/)
+"""
+import sys
+import traceback
+
+from agentes import config
+
+
+def _db():
+    from agentes.db import SupabaseDB
+    return SupabaseDB()
+
+
+def _shopee():
+    from agentes.cacador_shopee import ShopeeAPI
+    try:
+        return ShopeeAPI()
+    except RuntimeError as e:
+        print(f"(Shopee desligada: {e})")
+        return None
+
+
+def ciclo():
+    from agentes import cacador_shopee, entrada_manual, filtro, publicadores
+    from agentes.telegram import Telegram
+    db, tg = _db(), Telegram()
+    etapas = [("entrada manual", lambda: entrada_manual.processar(db, tg))]
+    api = _shopee()
+    if api:
+        etapas.append(("caçador Shopee", lambda: cacador_shopee.cacar(db, api)))
+    etapas += [("filtro", lambda: filtro.filtrar(db)),
+               ("Telegram", lambda: publicadores.publicar_telegram(db, tg))]
+    erros = 0
+    for nome, fn in etapas:  # uma etapa com erro não impede as outras
+        try:
+            fn()
+        except Exception:
+            erros += 1
+            print(f"!! Erro na etapa {nome}:")
+            traceback.print_exc()
+    return erros
+
+
+def instagram():
+    from agentes import publicadores
+    publicadores.publicar_instagram(_db(), publicadores.Instagram())
+
+
+def whatsapp():
+    from agentes import publicadores
+    from agentes.telegram import Telegram
+    publicadores.montar_fila_whatsapp(_db(), Telegram())
+
+
+def relatorio():
+    from agentes import publicadores
+    from agentes.telegram import Telegram
+    publicadores.relatorio(_db(), Telegram(), _shopee())
+
+
+def simular():
+    from agentes.simulador import rodar
+    rodar()
+
+
+if __name__ == "__main__":
+    modo = sys.argv[1] if len(sys.argv) > 1 else "ajuda"
+    acoes = {"ciclo": ciclo, "instagram": instagram, "whatsapp": whatsapp, "relatorio": relatorio, "simular": simular}
+    if modo not in acoes:
+        print(__doc__)
+        sys.exit(0)
+    resultado = acoes[modo]()
+    sys.exit(1 if isinstance(resultado, int) and resultado > 0 and modo == "ciclo" else 0)
