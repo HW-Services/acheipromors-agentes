@@ -14,7 +14,7 @@ import re
 
 from . import config
 
-RE_URL = re.compile(r"https?://\S+")
+RE_URL = re.compile(r"(?:https?://|www\.)\S+", re.IGNORECASE)
 RE_PRECO = re.compile(r"(?:R\$\s*)?(\d{1,3}(?:\.\d{3})*,\d{2}|\d+(?:[.,]\d{2})?)")
 
 LOJAS = {
@@ -55,6 +55,9 @@ def interpretar(texto):
     if not urls:
         return None
     link = urls[0].rstrip(").,")
+    link = re.sub(r"^https?://", lambda m: m.group(0).lower(), link, flags=re.IGNORECASE)
+    if link.lower().startswith("www."):
+        link = "https://" + link
     sem_url = RE_URL.sub("", texto)
     linhas = [l.strip() for l in sem_url.splitlines() if l.strip()]
 
