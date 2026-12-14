@@ -7,18 +7,61 @@ from PIL import Image, ImageDraw, ImageFont, ImageOps
 from . import config
 
 FONTES = config.RAIZ / "assets" / "fonts"
-COR_FUNDO = (22, 22, 29)
-COR_DESTAQUE = (255, 90, 31)
-COR_AMARELO = (255, 210, 63)
-COR_TEXTO = (245, 245, 247)
-COR_CINZA = (160, 160, 172)
+# Identidade acheipromors: roxo da marca + amarelo de destaque
+COR_FUNDO = (59, 15, 122)        # #3B0F7A
+COR_ROXO_ESCURO = (42, 10, 94)   # #2A0A5E
+COR_DESTAQUE = (255, 210, 63)    # #FFD23F
+COR_AMARELO = COR_DESTAQUE
+COR_TEXTO = (255, 255, 255)
+COR_CINZA = (205, 191, 234)      # lilás claro para textos secundários
 
 NOME_LOJA = {"shopee": "SHOPEE", "mercadolivre": "MERCADO LIVRE", "amazon": "AMAZON", "magalu": "MAGALU",
              "aliexpress": "ALIEXPRESS", "americanas": "AMERICANAS"}
 
 
-def fonte(tamanho, negrito=True):
-    return ImageFont.truetype(str(FONTES / ("DejaVuSans-Bold.ttf" if negrito else "DejaVuSans.ttf")), tamanho)
+def fonte(tamanho, negrito=True, peso=None):
+    """Poppins (a fonte da logo). peso: 500 normal, 800 negrito, 900 extra."""
+    peso = peso or (800 if negrito else 500)
+    try:
+        return ImageFont.truetype(str(FONTES / f"poppins-latin-{peso}-normal.woff"), tamanho)
+    except OSError:
+        return ImageFont.truetype(str(FONTES / ("DejaVuSans-Bold.ttf" if negrito else "DejaVuSans.ttf")), tamanho)
+
+
+def _icone_lupa(tam):
+    """Lupa com % (a mesma da logo), desenhada em 4x e reduzida para ficar lisa."""
+    k = 4
+    big = Image.new("RGBA", (tam * k, tam * k), (0, 0, 0, 0))
+    d = ImageDraw.Draw(big)
+    u = tam * k / 120  # o desenho da logo usa uma grade de 120x120
+    d.ellipse(((50 - 34 - 5) * u, (50 - 34 - 5) * u, (50 + 34 + 5) * u, (50 + 34 + 5) * u), outline=COR_DESTAQUE,
+              width=int(10 * u))
+    d.line((75 * u, 75 * u, 104 * u, 104 * u), fill=COR_DESTAQUE, width=int(14 * u))
+    r = 7 * u
+    d.ellipse((104 * u - r, 104 * u - r, 104 * u + r, 104 * u + r), fill=COR_DESTAQUE)
+    for cx, cy in ((40, 40), (60, 60)):
+        d.ellipse(((cx - 6.5) * u, (cy - 6.5) * u, (cx + 6.5) * u, (cy + 6.5) * u), fill=COR_TEXTO)
+    d.line((62 * u, 36 * u, 38 * u, 64 * u), fill=COR_TEXTO, width=int(6 * u))
+    return big.resize((tam, tam), Image.LANCZOS)
+
+
+def _logo(img, x, cy, altura=64):
+    """Desenha a logo (lupa + achei/promo + selo RS) com o centro vertical em cy. Devolve a largura usada."""
+    d = ImageDraw.Draw(img)
+    icone = _icone_lupa(altura)
+    img.paste(icone, (int(x), int(cy - altura / 2)), icone)
+    x += altura + 14
+    f = fonte(int(altura * 0.72), peso=900)
+    d.text((x, cy), "achei", font=f, fill=COR_TEXTO, anchor="lm")
+    x += d.textlength("achei", font=f)
+    d.text((x, cy), "promo", font=f, fill=COR_DESTAQUE, anchor="lm")
+    x += d.textlength("promo", font=f) + 12
+    fr = fonte(int(altura * 0.3), peso=800)
+    w = d.textlength("RS", font=fr) + 24
+    h = altura * 0.46
+    d.rounded_rectangle((x, cy - h / 2, x + w, cy + h / 2), radius=h / 2, fill=COR_DESTAQUE)
+    d.text((x + w / 2, cy), "RS", font=fr, fill=COR_ROXO_ESCURO, anchor="mm")
+    return x + w
 
 
 def reais(valor):
@@ -78,8 +121,8 @@ def _cartao_produto(img, tam):
 def _selo_desconto(d, cx, cy, pct):
     r = 105
     d.ellipse((cx - r, cy - r, cx + r, cy + r), fill=COR_AMARELO, outline=COR_FUNDO, width=8)
-    d.text((cx, cy - 18), f"-{pct:.0f}%", font=fonte(62), fill=COR_FUNDO, anchor="mm")
-    d.text((cx, cy + 40), "OFF", font=fonte(34), fill=COR_FUNDO, anchor="mm")
+    d.text((cx, cy - 14), f"-{pct:.0f}%", font=fonte(54, peso=900), fill=COR_ROXO_ESCURO, anchor="mm")
+    d.text((cx, cy + 42), "OFF", font=fonte(32), fill=COR_ROXO_ESCURO, anchor="mm")
 
 
 def _desenhar(oferta, largura, altura, story, chamada):
@@ -89,7 +132,7 @@ def _desenhar(oferta, largura, altura, story, chamada):
 
     # Topo: marca e loja
     topo = 110 if story else 60
-    d.text((margem, topo), config.MARCA, font=fonte(48), fill=COR_DESTAQUE, anchor="lm")
+    _logo(img, margem, topo, 64)
     loja = NOME_LOJA.get(oferta.get("loja"), (oferta.get("loja") or "OFERTA").upper())
     lw = d.textlength(loja, font=fonte(30)) + 44
     d.rounded_rectangle((largura - margem - lw, topo - 30, largura - margem, topo + 30), radius=30,
@@ -111,8 +154,8 @@ def _desenhar(oferta, largura, altura, story, chamada):
         f = fonte(28)
         w = d.textlength(txt, font=f) + 40
         d.rounded_rectangle((x_prod + 24, y_prod + tam - 74, x_prod + 24 + w, y_prod + tam - 24), radius=25,
-                            fill=COR_DESTAQUE)
-        d.text((x_prod + 24 + w / 2, y_prod + tam - 49), txt, font=f, fill=(255, 255, 255), anchor="mm")
+                            fill=COR_FUNDO)
+        d.text((x_prod + 24 + w / 2, y_prod + tam - 49), txt, font=f, fill=COR_DESTAQUE, anchor="mm")
 
     # Nome
     y = y_prod + tam + 50
@@ -133,14 +176,15 @@ def _desenhar(oferta, largura, altura, story, chamada):
         d.line((x0 - 4, meio, x0 + d.textlength(valor, font=f_ant) + 4, meio), fill=COR_CINZA, width=3)
         y += 58 if story else 52
     d.text((margem, y), "por", font=fonte(36, negrito=False), fill=COR_TEXTO)
-    d.text((margem + 80, y - 18), reais(float(oferta["preco"])), font=fonte(110 if story else 92), fill=COR_AMARELO)
+    d.text((margem + 80, y - 18), reais(float(oferta["preco"])), font=fonte(110 if story else 92, peso=900),
+           fill=COR_AMARELO)
     y += 110
 
     # Rodapé
     f_cham = fonte(40 if story else 34)
     rodape_y = altura - (250 if story else 160)
     d.rounded_rectangle((margem, rodape_y, largura - margem, rodape_y + 90), radius=45, fill=COR_DESTAQUE)
-    d.text((largura / 2, rodape_y + 45), chamada, font=f_cham, fill=(255, 255, 255), anchor="mm")
+    d.text((largura / 2, rodape_y + 45), chamada, font=f_cham, fill=COR_ROXO_ESCURO, anchor="mm")
     d.text((largura / 2, rodape_y + 130), f"{config.ARROBA} • #publi • preço sujeito a alteração",
            font=fonte(26, negrito=False), fill=COR_CINZA, anchor="mm")
     return img
