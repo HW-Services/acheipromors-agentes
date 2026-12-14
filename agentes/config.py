@@ -43,9 +43,12 @@ TELEGRAM_CANAL = env("TELEGRAM_CANAL")          # ex: @acheipromors  (canal púb
 TELEGRAM_ADMIN_CHAT = env("TELEGRAM_ADMIN_CHAT")  # seu chat privado com o bot (recebe fila do WhatsApp e relatórios)
 
 # --- Instagram (Graph API) ---
-IG_USER_ID = env("IG_USER_ID")
+IG_USER_ID = env("IG_USER_ID", "me")  # opcional no login do Instagram: "me" = a própria conta do token
 IG_ACCESS_TOKEN = env("IG_ACCESS_TOKEN")
 IG_API_VERSION = env("IG_API_VERSION", "v23.0")
+# Token do "login do Instagram" (começa com IGAA) usa graph.instagram.com; token de Página do Facebook (EAA) usa graph.facebook.com
+IG_API_HOST = env("IG_API_HOST") or (
+    "graph.facebook.com" if (IG_ACCESS_TOKEN or "").startswith("EAA") else "graph.instagram.com")
 
 # --- Marca ---
 MARCA = env("MARCA", "acheipromors")

@@ -107,11 +107,33 @@ def montar_fila_whatsapp(db, tg, log=print):
 
 # ---------- Instagram ----------
 class Instagram:
-    def __init__(self):
-        if not (config.IG_USER_ID and config.IG_ACCESS_TOKEN):
-            raise RuntimeError("Faltam IG_USER_ID / IG_ACCESS_TOKEN")
-        self.base = f"https://graph.facebook.com/{config.IG_API_VERSION}/{config.IG_USER_ID}"
+    def __init__(self, db=None):
+        if not config.IG_ACCESS_TOKEN:
+            raise RuntimeError("Falta IG_ACCESS_TOKEN")
+        self.raiz = f"https://{config.IG_API_HOST}/{config.IG_API_VERSION}"
+        self.base = f"{self.raiz}/{config.IG_USER_ID}"
         self.token = config.IG_ACCESS_TOKEN
+        if db and config.IG_API_HOST == "graph.instagram.com":
+            self._renovar_token(db)
+
+    def _renovar_token(self, db):
+        """O token do Instagram vale 60 dias. Renova sozinho uma vez por semana e guarda o novo no banco."""
+        import datetime as dt
+        salvo, quando = db.get_estado("ig_token"), db.get_estado("ig_token_renovado_em")
+        if salvo:
+            self.token = salvo
+        try:
+            if quando and dt.datetime.fromisoformat(quando) > dt.datetime.now(dt.timezone.utc) - dt.timedelta(days=7):
+                return
+            r = requests.get(f"https://{config.IG_API_HOST}/refresh_access_token",
+                             params={"grant_type": "ig_refresh_token", "access_token": self.token}, timeout=30).json()
+            if r.get("access_token"):
+                self.token = r["access_token"]
+                db.set_estado("ig_token", self.token)
+                db.set_estado("ig_token_renovado_em", dt.datetime.now(dt.timezone.utc).isoformat())
+                print("Instagram: token renovado por mais 60 dias")
+        except Exception as e:
+            print(f"Instagram: não consegui renovar o token agora ({e})")
 
     def _post(self, caminho, dados):
         r = requests.post(f"{self.base}/{caminho}", data=dict(dados, access_token=self.token), timeout=60)
@@ -121,7 +143,7 @@ class Instagram:
         return resp
 
     def _aguardar(self, container_id):
-        url = f"https://graph.facebook.com/{config.IG_API_VERSION}/{container_id}"
+        url = f"{self.raiz}/{container_id}"
         for _ in range(20):
             st = requests.get(url, params={"fields": "status_code", "access_token": self.token}, timeout=30).json()
             if st.get("status_code") == "FINISHED":

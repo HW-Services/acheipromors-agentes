@@ -50,7 +50,8 @@ def ciclo():
 
 def instagram():
     from agentes import publicadores
-    publicadores.publicar_instagram(_db(), publicadores.Instagram())
+    db = _db()
+    publicadores.publicar_instagram(db, publicadores.Instagram(db))
 
 
 def whatsapp():
@@ -79,8 +80,8 @@ if __name__ == "__main__":
     if modo != "simular":
         faltando = [n for n, v in [("SUPABASE_SERVICE_KEY", config.SUPABASE_SERVICE_KEY),
                                    ("TELEGRAM_BOT_TOKEN", config.TELEGRAM_BOT_TOKEN)] if not v]
-        if modo == "instagram" and not (config.IG_USER_ID and config.IG_ACCESS_TOKEN):
-            faltando.append("IG_USER_ID/IG_ACCESS_TOKEN")
+        if modo == "instagram" and not config.IG_ACCESS_TOKEN:
+            faltando.append("IG_ACCESS_TOKEN")
         if faltando:
             print(f"Agentes em espera: faltam os secrets {', '.join(faltando)}. Nada foi feito.")
             sys.exit(0)
