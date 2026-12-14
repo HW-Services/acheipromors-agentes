@@ -111,10 +111,25 @@ class Instagram:
         if not config.IG_ACCESS_TOKEN:
             raise RuntimeError("Falta IG_ACCESS_TOKEN")
         self.raiz = f"https://{config.IG_API_HOST}/{config.IG_API_VERSION}"
-        self.base = f"{self.raiz}/{config.IG_USER_ID}"
         self.token = config.IG_ACCESS_TOKEN
+        conta = config.IG_USER_ID
+        if conta == "me" and config.IG_API_HOST == "graph.facebook.com":
+            conta = self._descobrir_conta()
+        self.base = f"{self.raiz}/{conta}"
         if db and config.IG_API_HOST == "graph.instagram.com":
             self._renovar_token(db)
+
+    def _descobrir_conta(self):
+        """Token do Facebook (login unificado): acha sozinho o ID da conta comercial do Instagram."""
+        r = requests.get(f"{self.raiz}/me/accounts", params={
+            "fields": "instagram_business_account{id,username}", "access_token": self.token}, timeout=30).json()
+        for pagina in r.get("data", []):
+            conta = pagina.get("instagram_business_account")
+            if conta:
+                print(f"Instagram: usando a conta @{conta.get('username')} ({conta['id']})")
+                return conta["id"]
+        raise RuntimeError("Não achei a conta do Instagram pelo token. Cadastre o secret IG_USER_ID "
+                           f"com o ID da conta (resposta da Meta: {r.get('error', {}).get('message', 'sem contas')})")
 
     def _renovar_token(self, db):
         """O token do Instagram vale 60 dias. Renova sozinho uma vez por semana e guarda o novo no banco."""
