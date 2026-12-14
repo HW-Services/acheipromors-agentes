@@ -11,9 +11,15 @@ on:
   workflow_dispatch:
     inputs:
       modo:
-        description: "ciclo | instagram | whatsapp | relatorio"
+        description: "O que rodar"
         required: true
+        type: choice
         default: ciclo
+        options:
+          - ciclo
+          - instagram
+          - whatsapp
+          - relatorio
 
 concurrency:
   group: agentes-${{ github.event.schedule || github.event.inputs.modo }}
