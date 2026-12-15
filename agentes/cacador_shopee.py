@@ -119,25 +119,40 @@ def normalizar(no, palavra=None):
     }
 
 
-def cacar(db, api, nichos=None, por_nicho=20, log=print):
-    """Roda a busca em todos os nichos, salva as ofertas e o histórico de preços."""
-    novas = total = 0
-    for palavra in nichos or config.nichos():
+def _buscar_com_paciencia(api, palavra, por_nicho, tentativas=3):
+    """A Shopee devolve "System Error" quando as buscas vêm rápido demais: espera e tenta de novo."""
+    for n in range(tentativas):
         try:
-            itens = api.buscar(palavra, limite=por_nicho)
+            return api.buscar(palavra, limite=por_nicho)
+        except Exception:
+            if n == tentativas - 1:
+                raise
+            time.sleep(4 * (n + 1))
+
+
+def cacar(db, api, nichos=None, por_nicho=20, pausa=1.5, log=print):
+    """Roda a busca em todos os nichos e salva tudo de uma vez (ofertas + histórico de preços)."""
+    ofertas, erros = {}, []
+    lista = nichos or config.nichos()
+    for i, palavra in enumerate(lista):
+        if i:
+            time.sleep(pausa)
+        try:
+            itens = _buscar_com_paciencia(api, palavra, por_nicho)
         except Exception as e:  # um nicho com erro não derruba o resto
-            log(f"  ! erro no nicho '{palavra}': {e}")
+            erros.append(palavra)
+            log(f"  ! nicho '{palavra}' falhou: {str(e)[:120]}")
             continue
         for no in itens:
             oferta = normalizar(no, palavra)
-            if not oferta["preco"] or not oferta["link_afiliado"]:
-                continue
-            if db.salvar_oferta(dict(oferta, status="nova")):
-                novas += 1
-            # guarda no máximo 1 preço por dia (ou quando o preço muda), para o histórico não inchar
-            recentes = db.historico(oferta["id"], dias=1)
-            if not recentes or abs(recentes[-1][1] - oferta["preco"]) > 0.009:
-                db.registrar_preco(oferta["id"], oferta["preco"])
-            total += 1
-    log(f"Caçador Shopee: {total} ofertas lidas, {novas} novas")
-    return total
+            if oferta["preco"] and oferta["link_afiliado"]:
+                ofertas[oferta["id"]] = dict(oferta, status="nova")
+    lista_ofertas = list(ofertas.values())
+    novas = db.salvar_ofertas(lista_ofertas)
+    # guarda no máximo 1 preço por dia (ou quando o preço muda), para o histórico não inchar
+    recentes = db.historicos(list(ofertas), dias=1)
+    db.registrar_precos([(o["id"], o["preco"]) for o in lista_ofertas
+                         if not recentes.get(o["id"]) or abs(recentes[o["id"]][-1][1] - o["preco"]) > 0.009])
+    log(f"Caçador Shopee: {len(lista_ofertas)} ofertas lidas, {novas} novas, "
+        f"{len(lista) - len(erros)}/{len(lista)} nichos ok")
+    return len(lista_ofertas)

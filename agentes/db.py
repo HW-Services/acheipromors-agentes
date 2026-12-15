@@ -73,6 +73,66 @@ class SupabaseDB:
             "status": f"eq.{status}", "order": "score.desc.nullslast", "limit": limite,
         })
 
+    # --- operações em lote (poucas chamadas, para o ciclo rodar em segundos) ---
+    @staticmethod
+    def _lotes(lista, n=80):
+        for i in range(0, len(lista), n):
+            yield lista[i:i + n]
+
+    def ids_existentes(self, ids):
+        achados = set()
+        for lote in self._lotes(list(ids)):
+            res = self._get("promo_ofertas", {"id": f"in.({','.join(chr(34) + i + chr(34) for i in lote)})", "select": "id"})
+            achados |= {r["id"] for r in res}
+        return achados
+
+    def salvar_ofertas(self, ofertas):
+        """Insere/atualiza várias ofertas de uma vez. Devolve quantas eram novas."""
+        if not ofertas:
+            return 0
+        existentes = self.ids_existentes([o["id"] for o in ofertas])
+        agora_iso = iso(agora())
+        linhas = [dict(o, atualizado_em=agora_iso) for o in ofertas]
+        for lote in self._lotes(linhas, 200):
+            self._post("promo_ofertas", lote, upsert=True)
+        return sum(1 for o in ofertas if o["id"] not in existentes)
+
+    def historicos(self, ids, dias=30):
+        """{oferta_id: [(quando, preço), ...]} para várias ofertas."""
+        desde = iso(agora() - timedelta(days=dias))
+        saida = {i: [] for i in ids}
+        for lote in self._lotes(list(ids)):
+            res = self._get("promo_historico_precos", {
+                "oferta_id": f"in.({','.join(chr(34) + i + chr(34) for i in lote)})", "visto_em": f"gte.{desde}",
+                "select": "oferta_id,preco,visto_em", "order": "visto_em.asc", "limit": 10000,
+            })
+            for r in res:
+                saida.setdefault(r["oferta_id"], []).append((datetime.fromisoformat(r["visto_em"]), float(r["preco"])))
+        return saida
+
+    def registrar_precos(self, pares):
+        linhas = [{"oferta_id": i, "preco": p} for i, p in pares]
+        for lote in self._lotes(linhas, 500):
+            self._post("promo_historico_precos", lote)
+
+    def publicadas(self, ids, canal, dias):
+        desde = iso(agora() - timedelta(days=dias))
+        achados = set()
+        for lote in self._lotes(list(ids)):
+            res = self._get("promo_publicacoes", {
+                "oferta_id": f"in.({','.join(chr(34) + i + chr(34) for i in lote)})", "canal": f"eq.{canal}",
+                "publicado_em": f"gte.{desde}", "select": "oferta_id",
+            })
+            achados |= {r["oferta_id"] for r in res}
+        return achados
+
+    def atualizar_ofertas(self, ofertas_completas):
+        """Grava várias ofertas já completas (com todas as colunas) de uma vez."""
+        agora_iso = iso(agora())
+        linhas = [dict(o, atualizado_em=agora_iso) for o in ofertas_completas]
+        for lote in self._lotes(linhas, 200):
+            self._post("promo_ofertas", lote, upsert=True)
+
     # --- histórico de preços ---
     def registrar_preco(self, oferta_id, preco):
         self._post("promo_historico_precos", {"oferta_id": oferta_id, "preco": preco})
@@ -149,6 +209,23 @@ class MemoriaDB:
         lista = [o for o in self.ofertas_.values() if o.get("status") == status]
         lista.sort(key=lambda o: o.get("score") or 0, reverse=True)
         return lista[:limite]
+
+    def salvar_ofertas(self, ofertas):
+        return sum(1 for o in ofertas if self.salvar_oferta(o))
+
+    def historicos(self, ids, dias=30):
+        return {i: self.historico(i, dias) for i in ids}
+
+    def registrar_precos(self, pares):
+        for i, p in pares:
+            self.registrar_preco(i, p)
+
+    def publicadas(self, ids, canal, dias):
+        return {i for i in ids if self.ja_publicada(i, canal, dias)}
+
+    def atualizar_ofertas(self, ofertas_completas):
+        for o in ofertas_completas:
+            self.ofertas_[o["id"]].update(o)
 
     def registrar_preco(self, oferta_id, preco, quando=None):
         self.hist.setdefault(oferta_id, []).append((quando or agora(), float(preco)))

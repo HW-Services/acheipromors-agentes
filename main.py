@@ -34,7 +34,19 @@ def ciclo():
     etapas = [("entrada manual", lambda: entrada_manual.processar(db, tg))]
     api = _shopee()
     if api:
-        etapas.append(("caçador Shopee", lambda: cacador_shopee.cacar(db, api)))
+        def cacar_se_for_hora():
+            # Preço não muda de hora em hora: caça a cada 3h (economiza minutos do GitHub e a API da Shopee)
+            import datetime as dt
+            ultima = db.get_estado("ultima_caca")
+            agora = dt.datetime.now(dt.timezone.utc)
+            intervalo = float(config.env("CACA_INTERVALO_HORAS", 3))
+            if ultima and agora - dt.datetime.fromisoformat(ultima) < dt.timedelta(hours=intervalo) - dt.timedelta(minutes=10):
+                print("Caçador Shopee: próxima caçada mais tarde (roda a cada "
+                      f"{intervalo:g}h); publicando da fila")
+                return
+            cacador_shopee.cacar(db, api)
+            db.set_estado("ultima_caca", agora.isoformat())
+        etapas.append(("caçador Shopee", cacar_se_for_hora))
     etapas += [("filtro", lambda: filtro.filtrar(db)),
                ("Telegram", lambda: publicadores.publicar_telegram(db, tg))]
     erros = 0

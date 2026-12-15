@@ -56,14 +56,22 @@ def avaliar(oferta, historico, regras=None):
 
 def filtrar(db, log=print):
     aprovadas = rejeitadas = 0
-    for oferta in db.ofertas("nova", 500):
-        ok, score, real, motivo = avaliar(oferta, db.historico(oferta["id"]))
-        if ok and db.ja_publicada(oferta["id"], "telegram", config.FILTRO["dias_sem_repetir"]):
+    novas = db.ofertas("nova", 2000)
+    if not novas:
+        log("Filtro: nada novo para avaliar")
+        return 0
+    ids = [o["id"] for o in novas]
+    historicos = db.historicos(ids)
+    ja_foram = db.publicadas(ids, "telegram", config.FILTRO["dias_sem_repetir"])
+    resultado = []
+    for oferta in novas:
+        ok, score, real, motivo = avaliar(oferta, historicos.get(oferta["id"], []))
+        if ok and oferta["id"] in ja_foram:
             ok, motivo = False, "já publicada nos últimos dias"
-        db.atualizar_oferta(oferta["id"], {
-            "status": "aprovada" if ok else "rejeitada", "score": score, "desconto_real": real, "motivo": motivo,
-        })
+        resultado.append(dict(oferta, status="aprovada" if ok else "rejeitada", score=score,
+                              desconto_real=real, motivo=motivo))
         aprovadas += ok
         rejeitadas += not ok
+    db.atualizar_ofertas(resultado)
     log(f"Filtro: {aprovadas} aprovadas, {rejeitadas} rejeitadas")
     return aprovadas
