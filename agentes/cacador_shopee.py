@@ -30,9 +30,10 @@ query Ofertas($keyword: String, $sortType: Int, $page: Int, $limit: Int) {
 }
 """
 
+# Os números vão direto na consulta: a Shopee recusa ("wrong type") quando eles vêm como variáveis
 QUERY_CONVERSOES = """
-query Conversoes($inicio: Int64, $fim: Int64, $limit: Int, $scrollId: String) {
-  conversionReport(purchaseTimeStart: $inicio, purchaseTimeEnd: $fim, limit: $limit, scrollId: $scrollId) {
+{
+  conversionReport(purchaseTimeStart: %d, purchaseTimeEnd: %d, limit: 500%s) {
     nodes { conversionId purchaseTime totalCommission }
     pageInfo { hasNextPage scrollId }
   }
@@ -76,7 +77,8 @@ class ShopeeAPI:
         """Soma a comissão estimada das compras entre dois horários (timestamps Unix)."""
         total, pedidos, scroll = 0.0, 0, None
         for _ in range(20):
-            dados = self.consultar(QUERY_CONVERSOES, {"inicio": inicio_ts, "fim": fim_ts, "limit": 500, "scrollId": scroll})
+            extra = f', scrollId: "{scroll}"' if scroll else ""
+            dados = self.consultar(QUERY_CONVERSOES % (int(inicio_ts), int(fim_ts), extra), {})
             rel = dados["conversionReport"]
             for n in rel["nodes"] or []:
                 total += float(n.get("totalCommission") or 0)
