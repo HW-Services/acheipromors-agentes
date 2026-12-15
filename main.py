@@ -44,15 +44,24 @@ def ciclo():
                 print("Caçador Shopee: próxima caçada mais tarde (roda a cada "
                       f"{intervalo:g}h); publicando da fila")
                 return
-            cacador_shopee.cacar(db, api)
+            # rodízio: cada caçada busca alguns nichos, a próxima continua de onde parou
+            todos = config.nichos()
+            por_vez = int(config.env("NICHOS_POR_CACADA", 8))
+            ini = int(db.get_estado("nicho_cursor", 0) or 0) % len(todos)
+            da_vez = (todos + todos)[ini:ini + min(por_vez, len(todos))]
+            cacador_shopee.cacar(db, api, nichos=da_vez)
+            db.set_estado("nicho_cursor", (ini + len(da_vez)) % len(todos))
             db.set_estado("ultima_caca", agora.isoformat())
         etapas.append(("caçador Shopee", cacar_se_for_hora))
     etapas += [("filtro", lambda: filtro.filtrar(db)),
                ("Telegram", lambda: publicadores.publicar_telegram(db, tg))]
+    import time
     erros = 0
     for nome, fn in etapas:  # uma etapa com erro não impede as outras
+        t0 = time.time()
         try:
             fn()
+            print(f"   ({nome}: {time.time() - t0:.1f}s)")
         except Exception:
             erros += 1
             print(f"!! Erro na etapa {nome}:")

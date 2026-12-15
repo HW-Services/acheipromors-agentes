@@ -51,6 +51,7 @@ jobs:
       - name: Rodar agente (${{ steps.modo.outputs.modo }})
         run: python main.py ${{ steps.modo.outputs.modo }}
         env:
+          PYTHONUNBUFFERED: "1"
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
           SHOPEE_APP_ID: ${{ secrets.SHOPEE_APP_ID }}
