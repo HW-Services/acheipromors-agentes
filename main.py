@@ -87,6 +87,19 @@ def relatorio():
     publicadores.relatorio(_db(), Telegram(), _shopee())
 
 
+def anuncio():
+    """Publica no feed do Instagram o anúncio que estiver em anuncios/ (imagem + legenda)."""
+    import time
+    from agentes import publicadores
+    db = _db()
+    pasta = config.RAIZ / "anuncios"
+    imagem = (pasta / "telegram_post.jpg").read_bytes()
+    legenda = (pasta / "telegram_legenda.txt").read_text(encoding="utf-8")
+    url = db.enviar_arte(f"anuncios/telegram_post_{int(time.time())}.jpg", imagem)
+    pid = publicadores.Instagram(db).publicar(url, legenda)
+    print(f"Anúncio publicado no Instagram (id {pid})")
+
+
 def simular():
     from agentes.simulador import rodar
     rodar()
@@ -94,14 +107,15 @@ def simular():
 
 if __name__ == "__main__":
     modo = sys.argv[1] if len(sys.argv) > 1 else "ajuda"
-    acoes = {"ciclo": ciclo, "instagram": instagram, "whatsapp": whatsapp, "relatorio": relatorio, "simular": simular}
+    acoes = {"ciclo": ciclo, "instagram": instagram, "whatsapp": whatsapp, "relatorio": relatorio, "simular": simular,
+             "anuncio": anuncio}
     if modo not in acoes:
         print(__doc__)
         sys.exit(0)
     if modo != "simular":
         faltando = [n for n, v in [("SUPABASE_SERVICE_KEY", config.SUPABASE_SERVICE_KEY),
                                    ("TELEGRAM_BOT_TOKEN", config.TELEGRAM_BOT_TOKEN)] if not v]
-        if modo == "instagram" and not config.IG_ACCESS_TOKEN:
+        if modo in ("instagram", "anuncio") and not config.IG_ACCESS_TOKEN:
             faltando.append("IG_ACCESS_TOKEN")
         if faltando:
             print(f"Agentes em espera: faltam os secrets {', '.join(faltando)}. Nada foi feito.")

@@ -20,6 +20,7 @@ on:
           - instagram
           - whatsapp
           - relatorio
+          - anuncio
 
 concurrency:
   group: agentes-${{ github.event.schedule || github.event.inputs.modo }}
