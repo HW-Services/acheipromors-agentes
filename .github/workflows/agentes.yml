@@ -1,13 +1,9 @@
-# Roda os agentes de graça no GitHub Actions. Horários em UTC (Brasília = UTC-3).
+# Roda os agentes de graça no GitHub Actions.
+# Os horários ficam no Supabase (pg_cron, jobs "acheipromors-*"), que dispara este workflow
+# na hora certa. O agendamento do próprio GitHub atrasava e pulava execuções.
 name: agentes-acheipromors
 
 on:
-  schedule:
-    - cron: "7 10-23 * * *"        # ciclo: 7h às 20h de Brasília, de hora em hora
-    - cron: "7 0-1 * * *"          # ciclo: 21h e 22h de Brasília
-    - cron: "23 0,12,15,18,21 * * *"  # instagram: 9h, 12h, 15h, 18h e 21h de Brasília
-    - cron: "41 10,15,22 * * *"    # whatsapp: lotes às 7h, 12h e 19h de Brasília
-    - cron: "37 1 * * *"           # relatório: 22h37 de Brasília
   workflow_dispatch:
     inputs:
       modo:
@@ -23,7 +19,7 @@ on:
           - anuncio
 
 concurrency:
-  group: agentes-${{ github.event.schedule || github.event.inputs.modo }}
+  group: agentes-${{ github.event.inputs.modo }}
   cancel-in-progress: false
 
 jobs:
@@ -41,13 +37,7 @@ jobs:
       - name: Escolher modo
         id: modo
         run: |
-          case "${{ github.event.schedule }}" in
-            "23 0,12,15,18,21 * * *") echo "modo=instagram" >> "$GITHUB_OUTPUT" ;;
-            "41 10,15,22 * * *")      echo "modo=whatsapp"  >> "$GITHUB_OUTPUT" ;;
-            "37 1 * * *")             echo "modo=relatorio" >> "$GITHUB_OUTPUT" ;;
-            "")                       echo "modo=${{ github.event.inputs.modo }}" >> "$GITHUB_OUTPUT" ;;
-            *)                        echo "modo=ciclo"     >> "$GITHUB_OUTPUT" ;;
-          esac
+          echo "modo=${{ github.event.inputs.modo || 'ciclo' }}" >> "$GITHUB_OUTPUT"
 
       - name: Rodar agente (${{ steps.modo.outputs.modo }})
         run: python main.py ${{ steps.modo.outputs.modo }}
