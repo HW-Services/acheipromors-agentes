@@ -26,6 +26,42 @@ def inicio_do_dia():
     return hora_local().replace(hour=0, minute=0, second=0, microsecond=0)
 
 
+AVISO_AMAZON = "Como Associado da Amazon, ganhamos com compras qualificadas."
+VALIDADE_PRECO_AMAZON_MIN = 60  # a Amazon pede preço recente: oferta da Amazon com preço mais velho que isso não é publicada
+
+
+def _quando(o):
+    try:
+        return datetime.fromisoformat(str(o.get("atualizado_em"))).astimezone(ZoneInfo(config.FUSO))
+    except (TypeError, ValueError):
+        return hora_local()
+
+
+def preco_fresco(o):
+    if o.get("loja") != "amazon":
+        return True
+    return (hora_local() - _quando(o)) <= timedelta(minutes=VALIDADE_PRECO_AMAZON_MIN)
+
+
+def rodape_loja(o):
+    if o.get("loja") == "amazon":
+        return f"Preço consultado em {_quando(o):%d/%m às %H:%M}. {AVISO_AMAZON}"
+    return ""
+
+
+def intercalar(ofertas):
+    """Ordena por score, mas alternando as lojas (Shopee, Amazon, ...) para o canal não ficar só de uma."""
+    por_loja = {}
+    for o in sorted(ofertas, key=lambda o: o.get("score") or 0, reverse=True):
+        por_loja.setdefault(o.get("loja"), []).append(o)
+    saida, filas = [], list(por_loja.values())
+    while any(filas):
+        for fila in filas:
+            if fila:
+                saida.append(fila.pop(0))
+    return saida
+
+
 # ---------- textos ----------
 def legenda_telegram(o):
     e = EMOJI_LOJA.get(o.get("loja"), "🔥")
@@ -36,6 +72,8 @@ def legenda_telegram(o):
     if o.get("desconto_real"):
         linhas.append("📉 Menor preço dos últimos 30 dias")
     linhas += ["", f"🛒 {o['link_afiliado']}", "", "<i>#publi · link de afiliado · preço pode mudar a qualquer momento</i>"]
+    if rodape_loja(o):
+        linhas.append(f"<i>{html.escape(rodape_loja(o))}</i>")
     return "\n".join(linhas)
 
 
@@ -48,6 +86,8 @@ def legenda_whatsapp(o):
     if o.get("desconto_real"):
         linhas.append("📉 Menor preço dos últimos 30 dias")
     linhas += ["", f"🛒 {o['link_afiliado']}", "", "_#publi · link de afiliado_"]
+    if rodape_loja(o):
+        linhas.append(f"_{rodape_loja(o)}_")
     return "\n".join(linhas)
 
 
@@ -60,7 +100,7 @@ def legenda_instagram(o):
             + (f" (-{o['desconto_pct']:.0f}%)" if o.get("desconto_pct") else "")
             + ("\n📉 Menor preço dos últimos 30 dias" if o.get("desconto_real") else "")
             + f"\n{convite}\n\nEntra no grupo pra receber todas as ofertas do dia antes de acabar! 💬\n\n#publi Link de afiliado. "
-              f"Preços podem mudar sem aviso.\n\n{tags}")
+              f"Preços podem mudar sem aviso.{(' ' + rodape_loja(o)) if rodape_loja(o) else ''}\n\n{tags}")
 
 
 # ---------- Telegram (canal) ----------
@@ -69,7 +109,9 @@ def publicar_telegram(db, tg, limite=None, so_ids=None, log=print):
         log("Telegram: horário de silêncio, nada publicado")
         return 0
     feitos = 0
-    for o in db.ofertas("aprovada", 50):
+    for o in intercalar(db.ofertas("aprovada", 100)):
+        if not preco_fresco(o):
+            continue
         if feitos >= (limite or config.TELEGRAM_POR_CICLO):
             break
         if so_ids is not None and o["id"] not in so_ids:
@@ -87,9 +129,10 @@ def publicar_telegram(db, tg, limite=None, so_ids=None, log=print):
 # ---------- Fila do WhatsApp (chega no seu Telegram, você só encaminha) ----------
 def montar_fila_whatsapp(db, tg, log=print):
     escolhidas = []
-    candidatas = db.ofertas("publicada", 60) + db.ofertas("aprovada", 60)
-    candidatas.sort(key=lambda o: o.get("score") or 0, reverse=True)
+    candidatas = intercalar(db.ofertas("publicada", 60) + db.ofertas("aprovada", 60))
     for o in candidatas:
+        if not preco_fresco(o):
+            continue
         if len(escolhidas) >= config.WHATSAPP_POR_LOTE:
             break
         if not db.ja_publicada(o["id"], "whatsapp_fila", config.FILTRO["dias_sem_repetir"]):
@@ -187,11 +230,10 @@ def publicar_instagram(db, ig, log=print):
     if db.contar_pubs("instagram_feed", inicio_do_dia()) >= config.INSTAGRAM_MAX_DIA:
         log("Instagram: limite diário atingido")
         return 0
-    candidatas = db.ofertas("publicada", 60) + db.ofertas("aprovada", 60)
-    candidatas.sort(key=lambda o: o.get("score") or 0, reverse=True)
+    candidatas = intercalar(db.ofertas("publicada", 60) + db.ofertas("aprovada", 60))
     for o in candidatas:
-        if (o.get("score") or 0) < config.FILTRO["score_minimo_instagram"]:
-            break
+        if (o.get("score") or 0) < config.FILTRO["score_minimo_instagram"] or not preco_fresco(o):
+            continue
         if db.ja_publicada(o["id"], "instagram_feed", 30):
             continue
         base = o["id"].replace(":", "_") + f"_{int(time.time())}"

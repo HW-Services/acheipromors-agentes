@@ -56,6 +56,19 @@ def ciclo():
     etapas += [("filtro", lambda: filtro.filtrar(db)),
                ("Telegram", lambda: publicadores.publicar_telegram(db, tg))]
     import time
+    # Amazon (Creators API): liga sozinha quando houver as chaves; caça toda hora porque o preço precisa ser recente
+    if config.env("AMAZON_CLIENT_ID") and config.env("AMAZON_CLIENT_SECRET"):
+        from agentes import cacador_amazon
+
+        def cacar_amazon():
+            todos = config.nichos()
+            ini = int(db.get_estado("nicho_cursor_amazon", 0) or 0) % len(todos)
+            da_vez = (todos + todos)[ini:ini + min(int(config.env("NICHOS_POR_CACADA", 8)), len(todos))]
+            cacador_amazon.cacar(db, cacador_amazon.AmazonAPI(), nichos=da_vez)
+            db.set_estado("nicho_cursor_amazon", (ini + len(da_vez)) % len(todos))
+        etapas.insert(2, ("caçador Amazon", cacar_amazon))
+    else:
+        print("(Amazon automática desligada: falta a Creators API, liberada após 10 vendas em 30 dias)")
     erros = 0
     for nome, fn in etapas:  # uma etapa com erro não impede as outras
         t0 = time.time()
