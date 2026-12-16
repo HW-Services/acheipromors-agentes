@@ -99,9 +99,22 @@ def ciclo():
 
 def lomadee():
     """Teste: roda só o caçador da Lomadee e o filtro (não publica nada)."""
+    import time
     from agentes import cacador_lomadee, filtro
     db = _db()
-    cacador_lomadee.cacar(db, cacador_lomadee.LomadeeAPI())
+    api = cacador_lomadee.LomadeeAPI()
+    lojas = cacador_lomadee.resolver_lojas(db, api)
+    # diagnóstico: catálogo da loja sem busca, e busca sem filtro de loja
+    for rotulo, params in [("só a loja", {"organizationIds": ",".join(lojas), "limit": 5, "page": 1}),
+                           ("busca 'ssd' em todas", {"search": "ssd", "limit": 5, "page": 1})]:
+        try:
+            dados = api._get("/affiliate/products", params).get("data") or []
+            print(f"  diag {rotulo}: {len(dados)} produtos -> "
+                  + str([(d.get('organizationId', '')[:8], (d.get('name') or '')[:30]) for d in dados]))
+        except Exception as e:
+            print(f"  diag {rotulo}: erro {e}")
+        time.sleep(7)
+    cacador_lomadee.cacar(db, api)
     filtro.filtrar(db)
 
 
