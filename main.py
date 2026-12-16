@@ -71,6 +71,11 @@ def ciclo():
             db.set_estado("ultima_caca_lomadee", agora.isoformat())
         etapas.insert(2, ("caçador Lomadee", cacar_lomadee))
 
+        def publicar_cupons():
+            from agentes import cupons
+            cupons.publicar(db, tg, cacador_lomadee.LomadeeAPI(), limite=1)
+        etapas.append(("cupons TeraByte/tech", publicar_cupons))
+
     # Amazon (Creators API): liga sozinha quando houver as chaves; caça toda hora porque o preço precisa ser recente
     if config.env("AMAZON_CLIENT_ID") and config.env("AMAZON_CLIENT_SECRET"):
         from agentes import cacador_amazon
@@ -114,24 +119,13 @@ def lomadee():
 
 
 def terabyte():
-    """Teste: descobre os filtros de campanhas/cupons da Lomadee. Não publica."""
-    from agentes import cacador_lomadee
-    import json as _j, time as _t
-    api = cacador_lomadee.LomadeeAPI()
-    tb = "7ca3d59d-fd91-4759-82f4-cc4f4ce65d42"
-    testes = [{"organizationIds": tb}, {"brandId": tb}, {"brandIds": tb}, {"organizations": tb},
-              {"type": "GenericCoupon"}, {"types": "GenericCoupon"}, {"search": "terabyte"}, {"status": "onTime", "type": "Coupon"}]
-    for p in testes:
-        try:
-            c = api._get("/affiliate/campaigns", dict(p, limit=20))
-            d = c.get("data") or []
-            print("FILTRO", p, "total", (c.get("meta") or {}).get("total"), "| orgs", len({x.get("organizationId") for x in d}),
-                  "| tipos", sorted({x.get("type") for x in d}), "| tb", sum(x.get("organizationId") == tb for x in d))
-            for x in [x for x in d if x.get("organizationId") == tb][:3]:
-                print("   TB:", x.get("name"), x.get("type"), x.get("code"), x.get("status"), [c.get("shortUrls") for c in x.get("channels") or []])
-        except Exception as e:
-            print("FILTRO", p, "erro", str(e)[:90])
-        _t.sleep(1)
+    """Teste: mostra os cupons/campanhas que seriam publicados (não publica nada)."""
+    from agentes import cacador_lomadee, cupons
+    db = _db()
+    itens = cupons.buscar(cacador_lomadee.LomadeeAPI(), cupons.lojas(db))
+    itens.sort(key=lambda i: not (i["cupom"] and i.get("codigo")))
+    for i in itens[:6]:
+        print("-----\n" + cupons.mensagem(i) + ("\n[com banner]" if i.get("banner") else ""))
 
 
 def entrada():
