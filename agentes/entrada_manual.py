@@ -20,7 +20,7 @@ RE_PRECO = re.compile(r"(?:R\$\s*)?(\d{1,3}(?:\.\d{3})*,\d{2}|\d+(?:[.,]\d{2})?)
 
 LOJAS = {
     "mercadolivre": "mercadolivre", "mercadolibre": "mercadolivre", "meli.la": "mercadolivre",
-    "amazon": "amazon", "amzn": "amazon", "shopee": "shopee", "shp.ee": "shopee",
+    "amazon": "amazon", "amzn": "amazon", "amzlinks": "amazon", "a.co/": "amazon", "shopee": "shopee", "shp.ee": "shopee",
     "magazineluiza": "magalu", "magalu": "magalu", "aliexpress": "aliexpress", "americanas": "americanas",
 }
 
@@ -91,11 +91,11 @@ def interpretar(texto):
 
 
 def processar(db, tg, log=print):
-    """Lê as mensagens novas do seu chat com o bot e cadastra as ofertas."""
+    """Lê as mensagens novas do seu chat com o bot e cadastra as ofertas. Devolve os IDs cadastrados."""
     admin = str(config.TELEGRAM_ADMIN_CHAT or "")
     offset = db.get_estado("telegram_offset")
     atualizacoes = tg.atualizacoes(int(offset) if offset else None)
-    cadastradas = 0
+    cadastradas = []
     for upd in atualizacoes:
         db.set_estado("telegram_offset", upd["update_id"] + 1)
         msg = upd.get("message") or {}
@@ -140,9 +140,9 @@ def processar(db, tg, log=print):
                       motivo="cadastrada manualmente")
         db.salvar_oferta(oferta)
         db.registrar_preco(oferta["id"], oferta["preco"])
-        cadastradas += 1
+        cadastradas.append(oferta["id"])
         foto = "com foto" if oferta["imagem_url"] else "sem foto (mande uma foto se quiser)"
         tg.texto(admin, f"✅ Cadastrada: <b>{html.escape(oferta['nome'])}</b> por R$ {oferta['preco']:.2f} "
                         f"({oferta['loja']}, {foto}). Vai para o canal agora.")
-    log(f"Entrada manual: {cadastradas} ofertas cadastradas")
+    log(f"Entrada manual: {len(cadastradas)} ofertas cadastradas")
     return cadastradas

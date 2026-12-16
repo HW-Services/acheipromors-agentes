@@ -23,7 +23,8 @@ def afiliar_amazon(link):
     if not config.AMAZON_TAG:
         return link
     alvo = link
-    if re.search(r"//(amzn\.to|a\.co|amzn\.com)/", link, re.I):
+    # links de compartilhar (amzn.to, a.co, link.amazon, amzlinks...) levam até a página do produto
+    if not re.search(r"//(www\.)?amazon\.com\.br/", link, re.I):
         alvo = _resolver(link)
     m = RE_ASIN.search(alvo)
     if m:

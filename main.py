@@ -69,6 +69,16 @@ def ciclo():
     return erros
 
 
+def entrada():
+    """Rodada rápida (a cada 15 min): lê o que você mandou ao bot e já publica essas ofertas no canal."""
+    from agentes import entrada_manual, publicadores
+    from agentes.telegram import Telegram
+    db, tg = _db(), Telegram()
+    ids = entrada_manual.processar(db, tg)
+    if ids:
+        publicadores.publicar_telegram(db, tg, limite=len(ids), so_ids=set(ids))
+
+
 def instagram():
     from agentes import publicadores
     db = _db()
@@ -107,7 +117,7 @@ def simular():
 
 if __name__ == "__main__":
     modo = sys.argv[1] if len(sys.argv) > 1 else "ajuda"
-    acoes = {"ciclo": ciclo, "instagram": instagram, "whatsapp": whatsapp, "relatorio": relatorio, "simular": simular,
+    acoes = {"ciclo": ciclo, "instagram": instagram, "whatsapp": whatsapp, "relatorio": relatorio, "simular": simular, "entrada": entrada,
              "anuncio": anuncio}
     if modo not in acoes:
         print(__doc__)

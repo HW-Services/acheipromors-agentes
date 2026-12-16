@@ -64,7 +64,7 @@ def legenda_instagram(o):
 
 
 # ---------- Telegram (canal) ----------
-def publicar_telegram(db, tg, limite=None, log=print):
+def publicar_telegram(db, tg, limite=None, so_ids=None, log=print):
     if em_silencio():
         log("Telegram: horário de silêncio, nada publicado")
         return 0
@@ -72,6 +72,8 @@ def publicar_telegram(db, tg, limite=None, log=print):
     for o in db.ofertas("aprovada", 50):
         if feitos >= (limite or config.TELEGRAM_POR_CICLO):
             break
+        if so_ids is not None and o["id"] not in so_ids:
+            continue
         if db.ja_publicada(o["id"], "telegram", config.FILTRO["dias_sem_repetir"]):
             continue
         msg = tg.foto(config.TELEGRAM_CANAL, designer.arte_post(o), legenda_telegram(o))
