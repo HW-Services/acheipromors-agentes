@@ -103,7 +103,7 @@ def lomadee():
     import json as _j
     db = _db()
     api = cacador_lomadee.LomadeeAPI()
-    if config.env("LOMADEE_DIAG"):
+    if True:  # diagnóstico temporário de preços
         for d in api.produtos("kit upgrade ryzen", None, limite=2) + api.produtos("placa de video asrock", None, limite=1):
             print("  diag produto:", (d.get("name") or "")[:50], "| url:", (d.get("url") or "")[:80])
             for op in (d.get("options") or [])[:2]:
