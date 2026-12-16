@@ -9,7 +9,7 @@ import requests
 from . import config, designer
 from .designer import reais
 
-EMOJI_LOJA = {"shopee": "🧡", "mercadolivre": "💛", "amazon": "📦", "magalu": "💙", "terabyte": "🖥️"}
+EMOJI_LOJA = {"shopee": "🧡", "mercadolivre": "💛", "amazon": "📦", "magalu": "💙", "terabyte": "🖥️", "shopinfo": "🖥️", "pcyes": "🖥️"}
 
 
 def hora_local():
@@ -49,11 +49,21 @@ def rodape_loja(o):
     return ""
 
 
+def _grupo(o):
+    """Shopee, Amazon, tecnologia (Lomadee) e manuais se revezam no canal."""
+    oid = str(o.get("id", ""))
+    if oid.startswith("lomadee:"):
+        return "tecnologia"
+    if oid.startswith("manual:"):
+        return "manual"
+    return o.get("loja") or "outra"
+
+
 def intercalar(ofertas):
-    """Ordena por score, mas alternando as lojas (Shopee, Amazon, ...) para o canal não ficar só de uma."""
+    """Ordena por score, mas alternando as origens (Shopee, Amazon, tecnologia...) para o canal não ficar só de uma."""
     por_loja = {}
     for o in sorted(ofertas, key=lambda o: o.get("score") or 0, reverse=True):
-        por_loja.setdefault(o.get("loja"), []).append(o)
+        por_loja.setdefault(_grupo(o), []).append(o)
     saida, filas = [], list(por_loja.values())
     while any(filas):
         for fila in filas:
