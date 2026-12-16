@@ -13,7 +13,7 @@ import hashlib
 import html
 import re
 
-from . import config, leitor_pagina
+from . import afiliados, config, leitor_pagina
 
 RE_URL = re.compile(r"(?:https?://|www\.)\S+", re.IGNORECASE)
 RE_PRECO = re.compile(r"(?:R\$\s*)?(\d{1,3}(?:\.\d{3})*,\d{2}|\d+(?:[.,]\d{2})?)")
@@ -117,6 +117,8 @@ def processar(db, tg, log=print):
         if not oferta:
             tg.texto(admin, "Não entendi essa oferta. Mande /ajuda para ver o formato.")
             continue
+        # converte o link para link de afiliado (Amazon: acrescenta o seu código)
+        oferta["link_afiliado"] = afiliados.afiliar(oferta["link_afiliado"], oferta["loja"])
         if msg.get("photo"):
             foto = tg.baixar_foto(msg["photo"][-1]["file_id"])
             oferta["imagem_url"] = db.enviar_arte(f"produtos/{oferta['id'].replace(':', '_')}.jpg", foto)

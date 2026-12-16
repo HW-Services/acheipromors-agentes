@@ -50,6 +50,9 @@ IG_API_VERSION = env("IG_API_VERSION", "v23.0")
 IG_API_HOST = env("IG_API_HOST") or (
     "graph.facebook.com" if (IG_ACCESS_TOKEN or "").startswith("EAA") else "graph.instagram.com")
 
+# --- Amazon Associados: o seu código entra em todo link da Amazon ---
+AMAZON_TAG = env("AMAZON_TAG", "acheipromors-20")
+
 # --- Marca ---
 MARCA = env("MARCA", "acheipromors")
 ARROBA = env("ARROBA", "@acheipromors")
