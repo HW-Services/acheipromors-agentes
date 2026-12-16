@@ -126,15 +126,27 @@ def resolver_lojas(db, api, log=print):
     return lojas
 
 
+def _num(v):
+    try:
+        return float(str(v).replace(",", "."))
+    except (TypeError, ValueError):
+        return None
+
+
+# A documentação diz centavos, mas a API manda em reais (ex.: 1887.78 = R$ 1.887,78).
+# LOMADEE_PRECO_CENTAVOS=1 volta a dividir por 100, caso a Lomadee mude.
+DIVISOR = 100 if config.env("LOMADEE_PRECO_CENTAVOS") else 1
+
+
 def _melhor_opcao(prod):
-    """Pega a opção disponível com menor preço (os preços vêm em centavos)."""
+    """Pega a opção disponível com menor preço."""
     melhor = None
     for op in prod.get("options") or []:
         if op.get("available") is False:
             continue
         for p in op.get("pricing") or []:
-            preco, lista = p.get("price"), p.get("listPrice")
-            if preco and (melhor is None or preco < melhor[0]):
+            preco, lista = _num(p.get("price")), _num(p.get("listPrice"))
+            if preco and preco > 0 and (melhor is None or preco < melhor[0]):
                 melhor = (preco, lista or preco, op)
     return melhor
 
@@ -144,7 +156,7 @@ def normalizar(prod, loja, palavra):
     if not melhor:
         return None
     preco, lista, op = melhor
-    preco, lista = preco / 100, lista / 100
+    preco, lista = preco / DIVISOR, lista / DIVISOR
     desconto = round((1 - preco / lista) * 100, 1) if lista > preco else 0
     imagens = prod.get("images") or op.get("images") or []
     return {
