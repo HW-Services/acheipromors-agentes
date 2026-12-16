@@ -113,6 +113,38 @@ def lomadee():
     filtro.filtrar(db)
 
 
+def terabyte():
+    """Teste: lê as promoções da TeraByte, gera 1 link de afiliado e lista cupons da Lomadee (não publica)."""
+    from agentes import cacador_lomadee, cacador_terabyte
+    import json as _j
+    try:
+        prods = cacador_terabyte.extrair(cacador_terabyte.baixar("/promocoes"))
+        print(f"TeraByte: {len(prods)} produtos. Exemplos:")
+        for p in prods[:4]:
+            print("  ", p["nome"][:50], "|", p["preco"], "de", p["preco_antigo"], "|", p["imagem"][-40:], "| esgotado" if p["esgotado"] else "")
+    except Exception as e:
+        prods = []
+        print("TeraByte falhou:", e)
+    api = cacador_lomadee.LomadeeAPI()
+    marcas = api.marcas("terabyte")
+    print("marcas:", [(m.get("id"), m.get("name")) for m in marcas])
+    org = next((m["id"] for m in marcas if "terabyte" in (m.get("name") or "").lower()), None)
+    if org and prods:
+        try:
+            print("link afiliado:", api.link_afiliado(org, prods[0]["url"]))
+        except Exception as e:
+            print("encurtador falhou:", e)
+    for params in ({"organizationId": org, "limit": 10}, {"limit": 10}):
+        try:
+            c = api._get("/affiliate/campaigns", {k: v for k, v in params.items() if v})
+            dados = c.get("data") if isinstance(c, dict) else c
+            print(f"campanhas {params}: {len(dados or [])}")
+            for x in (dados or [])[:4]:
+                print("   ", _j.dumps(x, ensure_ascii=False)[:600])
+        except Exception as e:
+            print(f"campanhas {params} falhou:", str(e)[:200])
+
+
 def entrada():
     """Rodada rápida (a cada 15 min): lê o que você mandou ao bot e já publica essas ofertas no canal."""
     from agentes import entrada_manual, publicadores
@@ -161,7 +193,7 @@ def simular():
 
 if __name__ == "__main__":
     modo = sys.argv[1] if len(sys.argv) > 1 else "ajuda"
-    acoes = {"ciclo": ciclo, "instagram": instagram, "whatsapp": whatsapp, "relatorio": relatorio, "simular": simular, "entrada": entrada, "lomadee": lomadee,
+    acoes = {"ciclo": ciclo, "instagram": instagram, "whatsapp": whatsapp, "relatorio": relatorio, "simular": simular, "entrada": entrada, "lomadee": lomadee, "terabyte": terabyte,
              "anuncio": anuncio}
     if modo not in acoes:
         print(__doc__)

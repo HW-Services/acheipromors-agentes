@@ -19,6 +19,7 @@ on:
           - relatorio
           - anuncio
           - lomadee
+          - terabyte
 
 concurrency:
   group: agentes-${{ github.event.inputs.modo }}
