@@ -16,7 +16,8 @@ COR_TEXTO = (255, 255, 255)
 COR_CINZA = (205, 191, 234)      # lilás claro para textos secundários
 
 NOME_LOJA = {"shopee": "SHOPEE", "mercadolivre": "MERCADO LIVRE", "amazon": "AMAZON", "magalu": "MAGALU",
-             "aliexpress": "ALIEXPRESS", "americanas": "AMERICANAS"}
+             "aliexpress": "ALIEXPRESS", "americanas": "AMERICANAS",
+             "terabyte": "TERABYTE", "kabum": "KABUM!", "pichau": "PICHAU"}
 
 
 def fonte(tamanho, negrito=True, peso=None):

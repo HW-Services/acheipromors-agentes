@@ -22,6 +22,8 @@ LOJAS = {
     "mercadolivre": "mercadolivre", "mercadolibre": "mercadolivre", "meli.la": "mercadolivre",
     "amazon": "amazon", "amzn": "amazon", "amzlinks": "amazon", "a.co/": "amazon", "shopee": "shopee", "shp.ee": "shopee",
     "magazineluiza": "magalu", "magalu": "magalu", "aliexpress": "aliexpress", "americanas": "americanas",
+    "terabyteshop": "terabyte", "terabyte": "terabyte", "kabum": "kabum", "pichau": "pichau",
+    "lmdee.link": "outra", "lomadee": "outra",
 }
 
 AJUDA = (

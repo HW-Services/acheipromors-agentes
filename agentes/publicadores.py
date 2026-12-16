@@ -9,7 +9,7 @@ import requests
 from . import config, designer
 from .designer import reais
 
-EMOJI_LOJA = {"shopee": "🧡", "mercadolivre": "💛", "amazon": "📦", "magalu": "💙"}
+EMOJI_LOJA = {"shopee": "🧡", "mercadolivre": "💛", "amazon": "📦", "magalu": "💙", "terabyte": "🖥️"}
 
 
 def hora_local():
