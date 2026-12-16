@@ -144,15 +144,21 @@ def cacar(db, api, nichos=None, desconto_minimo=None, log=print):
         return 0
     desconto_minimo = float(desconto_minimo if desconto_minimo is not None
                             else config.env("DESCONTO_MINIMO_TECH", 10))
-    ofertas, falhas = {}, 0
+    ofertas, falhas, vistos, com_desc = {}, 0, 0, 0
+    exemplos = []
     lista = nichos or nichos_tech()
     for i, palavra in enumerate(lista):
         if i:
             time.sleep(PAUSA_PRODUTOS)
         try:
             for prod in api.produtos(palavra, list(lojas)):
+                vistos += 1
                 loja = lojas.get(prod.get("organizationId"))
                 o = normalizar(prod, loja, palavra) if loja else None
+                if o and o["desconto_pct"] > 0:
+                    com_desc += 1
+                if o and len(exemplos) < 3:
+                    exemplos.append(f"{o['nome'][:40]} | R$ {o['preco']} (de {o['preco_antigo']}) {o['desconto_pct']}%")
                 if o and o["nome"] and o["link_afiliado"] and o["desconto_pct"] >= desconto_minimo:
                     o["_org"] = prod.get("organizationId")
                     ofertas[o["id"]] = o
@@ -160,6 +166,7 @@ def cacar(db, api, nichos=None, desconto_minimo=None, log=print):
             falhas += 1
             log(f"  ! Lomadee, nicho '{palavra}' falhou: {str(e)[:150]}")
 
+    log(f"  Lomadee: {vistos} produtos vistos, {com_desc} com algum desconto. Exemplos: {exemplos}")
     # link de afiliado só para quem tem desconto (o encurtador aceita 60 por minuto); reaproveita links já gerados
     prontas = []
     for o in ofertas.values():
