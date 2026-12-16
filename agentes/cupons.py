@@ -7,6 +7,7 @@ cupons primeiro. Nunca repete uma campanha já publicada.
 import datetime as dt
 import html
 import json
+import re
 import time
 
 import requests
@@ -47,6 +48,10 @@ def buscar(api, orgs, log=print):
             for x in dados:
                 link = _link(x)
                 if not link or x.get("status") != "onTime":
+                    continue
+                # produto avulso sem preço não chama atenção: só cupons e campanhas com desconto declarado
+                if x.get("type") == "Offer" and not re.search(r"\d+\s*%|off|desconto|cupom|frete gr|black|liquida|promo",
+                                                              x.get("name") or "", re.I):
                     continue
                 itens.append({"id": x["id"], "loja": nome, "nome": (x.get("name") or "").strip(),
                               "codigo": x.get("code"), "cupom": x.get("type") != "Offer",
