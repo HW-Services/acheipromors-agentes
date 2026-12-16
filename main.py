@@ -99,49 +99,10 @@ def ciclo():
 
 def lomadee():
     """Teste: roda só o caçador da Lomadee e o filtro (não publica nada)."""
-    import time
     from agentes import cacador_lomadee, filtro
     db = _db()
-    api = cacador_lomadee.LomadeeAPI()
-    lojas = cacador_lomadee.resolver_lojas(db, api)
-    # diagnóstico: catálogo da loja sem busca, e busca sem filtro de loja
-    for rotulo, params in [("só a loja", {"organizationIds": ",".join(lojas), "limit": 5, "page": 1}),
-                           ("busca 'ssd' em todas", {"search": "ssd", "limit": 5, "page": 1})]:
-        try:
-            dados = api._get("/affiliate/products", params).get("data") or []
-            print(f"  diag {rotulo}: {len(dados)} produtos -> "
-                  + str([(d.get('organizationId', '')[:8], (d.get('name') or '')[:30]) for d in dados]))
-        except Exception as e:
-            print(f"  diag {rotulo}: erro {e}")
-        time.sleep(7)
-    # diagnóstico 2: campanhas da TeraByte e nomes das lojas que têm catálogo de tecnologia
-    try:
-        camp = api._get("/affiliate/campaigns", {"organizationIds": ",".join(lojas), "limit": 20, "status": "onTime"})
-        itens = camp.get("data") or []
-        print(f"  diag campanhas TeraByte: {len(itens)} -> " + str([(c.get('type'), (c.get('name') or '')[:40], c.get('code'),
-              bool([u for ch in (c.get('channels') or []) for u in (ch.get('shortUrls') or [])])) for c in itens[:8]]))
-    except Exception as e:
-        print(f"  diag campanhas: erro {e}")
-    orgs = set()
-    for termo in ["ssd", "placa de video", "monitor"]:
-        time.sleep(7)
-        try:
-            for d in api._get("/affiliate/products", {"search": termo, "limit": 50, "page": 1}).get("data") or []:
-                orgs.add(d.get("organizationId"))
-        except Exception as e:
-            print("  diag busca erro", e)
-    nomes = {}
-    for org in list(orgs)[:15]:
-        try:
-            b = api._get(f"/affiliate/brands/{org}", {})
-            b = b.get("data", b) if isinstance(b, dict) else b
-            canais = b.get("channels") or []
-            msg = "; ".join({c.get("message") for c in canais if c.get("message")}) or "ok"
-            nomes[org[:8]] = f"{b.get('name')} ({(b.get('commission') or {}).get('value')}%) [{msg}]"
-        except Exception as e:
-            nomes[org[:8]] = f"erro {str(e)[:60]}"
-        time.sleep(1.1)
-    print("  diag lojas com catálogo de tecnologia:", nomes)
+    cacador_lomadee.cacar(db, cacador_lomadee.LomadeeAPI())
+    filtro.filtrar(db)
 
 
 def entrada():

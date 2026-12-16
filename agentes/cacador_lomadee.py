@@ -38,11 +38,15 @@ class LomadeeAPI:
     def marcas(self, busca):
         return self._get("/affiliate/brands", {"search": busca, "limit": 20}).get("data") or []
 
-    def produtos(self, busca, org_ids, limite=50):
-        return self._get("/affiliate/products", {
-            "search": busca, "organizationIds": ",".join(org_ids), "isAvailable": "true",
-            "limit": limite, "page": 1,
-        }).get("data") or []
+    def produtos(self, busca, org_ids=None, limite=100):
+        params = {"search": busca, "isAvailable": "true", "limit": limite, "page": 1}
+        if org_ids:
+            params["organizationIds"] = ",".join(org_ids)
+        return self._get("/affiliate/products", params).get("data") or []
+
+    def marca(self, org_id):
+        b = self._get(f"/affiliate/brands/{org_id}", {})
+        return b.get("data", b) if isinstance(b, dict) else {}
 
     def link_afiliado(self, org_id, url):
         r = requests.post(f"{API}/affiliate/shortener/url", headers=dict(self.h, **{"Content-Type": "application/json"}),
@@ -63,8 +67,30 @@ class LomadeeAPI:
 
 
 def lojas_escolhidas():
-    """Lojas da Lomadee que o caçador usa (secret/variável LOMADEE_LOJAS, separadas por vírgula)."""
-    return [x.strip() for x in config.env("LOMADEE_LOJAS", "TeraByte").split(",") if x.strip()]
+    """Lojas da Lomadee que o caçador usa (variável LOMADEE_LOJAS, separadas por vírgula).
+    "*" (padrão) = todas as lojas com catálogo que liberam link para você."""
+    return [x.strip() for x in config.env("LOMADEE_LOJAS", "*").split(",") if x.strip()]
+
+
+def info_loja(db, api, org_id, log=print):
+    """Nome, comissão e se a loja libera link para você. Fica guardado no banco por 7 dias."""
+    cache = json.loads(db.get_estado("lomadee_info_lojas") or "{}")
+    item = cache.get(org_id)
+    if item and time.time() - item.get("t", 0) < 7 * 86400:
+        return item
+    try:
+        b = api.marca(org_id)
+        bloqueio = "; ".join({c.get("message") for c in (b.get("channels") or []) if c.get("message")})
+        item = {"nome": b.get("name") or "Loja", "slug": _slug(b.get("name")),
+                "comissao": (b.get("commission") or {}).get("value"), "liberada": not bloqueio,
+                "motivo": bloqueio, "t": time.time()}
+    except Exception as e:
+        item = {"nome": "?", "slug": "lomadee", "comissao": None, "liberada": False, "motivo": str(e)[:80],
+                "t": time.time() - 6 * 86400}  # tenta de novo amanhã
+    cache[org_id] = item
+    db.set_estado("lomadee_info_lojas", json.dumps(cache))
+    time.sleep(1.1)
+    return item
 
 
 def nichos_tech():
@@ -139,8 +165,10 @@ def normalizar(prod, loja, palavra):
 
 
 def cacar(db, api, nichos=None, desconto_minimo=None, log=print):
-    lojas = resolver_lojas(db, api, log)
-    if not lojas:
+    escolhidas = lojas_escolhidas()
+    todas = escolhidas == ["*"]
+    lojas = {} if todas else resolver_lojas(db, api, log)
+    if not todas and not lojas:
         return 0
     desconto_minimo = float(desconto_minimo if desconto_minimo is not None
                             else config.env("DESCONTO_MINIMO_TECH", 10))
@@ -151,9 +179,18 @@ def cacar(db, api, nichos=None, desconto_minimo=None, log=print):
         if i:
             time.sleep(PAUSA_PRODUTOS)
         try:
-            for prod in api.produtos(palavra, list(lojas)):
+            for prod in api.produtos(palavra, None if todas else list(lojas)):
                 vistos += 1
-                loja = lojas.get(prod.get("organizationId"))
+                org = prod.get("organizationId")
+                if todas:
+                    pre = normalizar(prod, {"slug": "lomadee"}, palavra)
+                    if not pre or pre["desconto_pct"] < desconto_minimo:
+                        continue  # só consulta a loja de quem tem desconto
+                    loja = info_loja(db, api, org, log)
+                    if not loja["liberada"]:
+                        continue
+                else:
+                    loja = lojas.get(org)
                 o = normalizar(prod, loja, palavra) if loja else None
                 if o and o["desconto_pct"] > 0:
                     com_desc += 1
@@ -166,7 +203,7 @@ def cacar(db, api, nichos=None, desconto_minimo=None, log=print):
             falhas += 1
             log(f"  ! Lomadee, nicho '{palavra}' falhou: {str(e)[:150]}")
 
-    log(f"  Lomadee: {vistos} produtos vistos, {com_desc} com algum desconto. Exemplos: {exemplos}")
+    log(f"  Lomadee: {vistos} produtos vistos, {com_desc} com desconto em lojas liberadas. Exemplos: {exemplos}")
     # link de afiliado só para quem tem desconto (o encurtador aceita 60 por minuto); reaproveita links já gerados
     prontas = []
     for o in ofertas.values():
