@@ -31,12 +31,15 @@ def avaliar(oferta, historico, regras=None):
     desconto_real = queda_real >= r["queda_real_minima_pct"]
 
     # "Desconto maquiado": loja diz 50% OFF, mas o preço não caiu em relação ao histórico
-    if ref and desconto >= r["desconto_minimo_pct"] and queda_real < 2:
+    if ref and desconto >= 25 and queda_real < 2:
         maquiado = True
     else:
         maquiado = False
 
-    if not desconto_real and desconto < r["desconto_minimo_pct"]:
+    # tecnologia (Lomadee/TeraByte) tem descontos menores e ticket alto: régua própria
+    minimo = float(config.env("DESCONTO_MINIMO_TECH", 10)) if str(oferta.get("id", "")).startswith("lomadee:") \
+        else r["desconto_minimo_pct"]
+    if not desconto_real and desconto < minimo:
         return False, 0, False, f"desconto pequeno ({desconto:.0f}%)"
     if maquiado and not desconto_real:
         return False, 0, False, "desconto maquiado (preço igual ao histórico)"

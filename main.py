@@ -56,6 +56,21 @@ def ciclo():
     etapas += [("filtro", lambda: filtro.filtrar(db)),
                ("Telegram", lambda: publicadores.publicar_telegram(db, tg))]
     import time
+    # Lomadee (TeraByte e outras): liga sozinha com LOMADEE_TOKEN; caça a cada 3h
+    if config.env("LOMADEE_TOKEN"):
+        from agentes import cacador_lomadee
+
+        def cacar_lomadee():
+            import datetime as dt
+            ultima = db.get_estado("ultima_caca_lomadee")
+            agora = dt.datetime.now(dt.timezone.utc)
+            if ultima and agora - dt.datetime.fromisoformat(ultima) < dt.timedelta(hours=3) - dt.timedelta(minutes=10):
+                print("Caçador Lomadee: próxima caçada mais tarde")
+                return
+            cacador_lomadee.cacar(db, cacador_lomadee.LomadeeAPI())
+            db.set_estado("ultima_caca_lomadee", agora.isoformat())
+        etapas.insert(2, ("caçador Lomadee", cacar_lomadee))
+
     # Amazon (Creators API): liga sozinha quando houver as chaves; caça toda hora porque o preço precisa ser recente
     if config.env("AMAZON_CLIENT_ID") and config.env("AMAZON_CLIENT_SECRET"):
         from agentes import cacador_amazon
@@ -80,6 +95,14 @@ def ciclo():
             print(f"!! Erro na etapa {nome}:")
             traceback.print_exc()
     return erros
+
+
+def lomadee():
+    """Teste: roda só o caçador da Lomadee e o filtro (não publica nada)."""
+    from agentes import cacador_lomadee, filtro
+    db = _db()
+    cacador_lomadee.cacar(db, cacador_lomadee.LomadeeAPI())
+    filtro.filtrar(db)
 
 
 def entrada():
@@ -130,7 +153,7 @@ def simular():
 
 if __name__ == "__main__":
     modo = sys.argv[1] if len(sys.argv) > 1 else "ajuda"
-    acoes = {"ciclo": ciclo, "instagram": instagram, "whatsapp": whatsapp, "relatorio": relatorio, "simular": simular, "entrada": entrada,
+    acoes = {"ciclo": ciclo, "instagram": instagram, "whatsapp": whatsapp, "relatorio": relatorio, "simular": simular, "entrada": entrada, "lomadee": lomadee,
              "anuncio": anuncio}
     if modo not in acoes:
         print(__doc__)
