@@ -57,5 +57,6 @@ jobs:
           LINK_GRUPO: ${{ secrets.LINK_GRUPO }}
           LOMADEE_TOKEN: ${{ secrets.LOMADEE_TOKEN }}
           LOMADEE_LOJAS: ${{ vars.LOMADEE_LOJAS }}
+          LOMADEE_DIAG: ${{ vars.LOMADEE_DIAG }}
           AMAZON_CLIENT_ID: ${{ secrets.AMAZON_CLIENT_ID }}
           AMAZON_CLIENT_SECRET: ${{ secrets.AMAZON_CLIENT_SECRET }}
