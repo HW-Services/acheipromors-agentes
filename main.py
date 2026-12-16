@@ -114,29 +114,24 @@ def lomadee():
 
 
 def terabyte():
-    """Teste: lista campanhas e cupons da Lomadee (TeraByte e lojas de tecnologia). Não publica."""
+    """Teste: descobre os filtros de campanhas/cupons da Lomadee. Não publica."""
     from agentes import cacador_lomadee
-    import json as _j, collections
+    import json as _j, time as _t
     api = cacador_lomadee.LomadeeAPI()
-    todas = []
-    for pagina in range(1, 11):
-        try:
-            c = api._get("/affiliate/campaigns", {"limit": 100, "page": pagina})
-        except Exception as e:
-            print("pagina", pagina, "falhou:", str(e)[:120]); break
-        dados = c.get("data") or []
-        todas += dados
-        if pagina == 1:
-            print("meta:", _j.dumps({k: v for k, v in c.items() if k != "data"})[:300])
-        if len(dados) < 100:
-            break
-    print("total:", len(todas), collections.Counter((x.get("type"), x.get("offerType"), x.get("status")) for x in todas).most_common(8))
     tb = "7ca3d59d-fd91-4759-82f4-cc4f4ce65d42"
-    for x in [x for x in todas if x.get("organizationId") == tb][:5]:
-        print("TERABYTE:", _j.dumps(x, ensure_ascii=False)[:1500])
-    cup = [x for x in todas if x.get("type") != "Offer"]
-    for x in cup[:2]:
-        print("CUPOM:", _j.dumps(x, ensure_ascii=False)[:1500])
+    testes = [{"organizationIds": tb}, {"brandId": tb}, {"brandIds": tb}, {"organizations": tb},
+              {"type": "GenericCoupon"}, {"types": "GenericCoupon"}, {"search": "terabyte"}, {"status": "onTime", "type": "Coupon"}]
+    for p in testes:
+        try:
+            c = api._get("/affiliate/campaigns", dict(p, limit=20))
+            d = c.get("data") or []
+            print("FILTRO", p, "total", (c.get("meta") or {}).get("total"), "| orgs", len({x.get("organizationId") for x in d}),
+                  "| tipos", sorted({x.get("type") for x in d}), "| tb", sum(x.get("organizationId") == tb for x in d))
+            for x in [x for x in d if x.get("organizationId") == tb][:3]:
+                print("   TB:", x.get("name"), x.get("type"), x.get("code"), x.get("status"), [c.get("shortUrls") for c in x.get("channels") or []])
+        except Exception as e:
+            print("FILTRO", p, "erro", str(e)[:90])
+        _t.sleep(1)
 
 
 def entrada():
