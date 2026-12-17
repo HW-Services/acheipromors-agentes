@@ -69,7 +69,7 @@ class LomadeeAPI:
 def lojas_escolhidas():
     """Lojas da Lomadee que o caçador usa (variável LOMADEE_LOJAS, separadas por vírgula).
     "*" (padrão) = todas as lojas com catálogo que liberam link para você."""
-    return [x.strip() for x in config.env("LOMADEE_LOJAS", "").split(",") if x.strip()]
+    return [x.strip() for x in config.env("LOMADEE_LOJAS", "PCYES").split(",") if x.strip()]
 
 
 def info_loja(db, api, org_id, log=print):
@@ -191,26 +191,41 @@ _UA = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.
                      "Chrome/131.0 Safari/537.36", "Accept-Language": "pt-BR,pt;q=0.9"}
 
 
-def foto_da_pagina(url):
-    """Quando a Lomadee não manda a foto, pega a imagem de compartilhamento (og:image) da página do produto."""
+def ler_pagina(url):
+    """Abre a página do produto na loja: (preço atual, foto). Fonte de verdade para conferir a Lomadee."""
     import html as _html
     import re
     try:
         r = requests.get(url, headers=_UA, timeout=30)
         if not r.ok:
-            return None
-        m = re.search(r'<meta[^>]+(?:property|name)="og:image"[^>]+content="([^"]+)"', r.text) or \
-            re.search(r'<meta[^>]+content="([^"]+)"[^>]+(?:property|name)="og:image"', r.text)
-        if not m:
-            return None
+            return None, None
+        t = r.text
+    except requests.RequestException:
+        return None, None
+    preco = None
+    m = re.search(r'product:price:amount"[^>]*content="([\d.,]+)"', t) or \
+        re.search(r'content="([\d.,]+)"[^>]*product:price:amount"', t) or \
+        re.search(r'"price"\s*:\s*"?([\d]+(?:\.\d+)?)"?', t)
+    if m:
+        v = m.group(1)
+        if "," in v:  # formato brasileiro 4.899,90
+            v = v.replace(".", "").replace(",", ".")
+        try:
+            preco = float(v)
+        except ValueError:
+            preco = None
+    m = re.search(r'<meta[^>]+(?:property|name)="og:image"[^>]+content="([^"]+)"', t) or \
+        re.search(r'<meta[^>]+content="([^"]+)"[^>]+(?:property|name)="og:image"', t)
+    foto = None
+    if m:
         foto = _html.unescape(m.group(1))
         if foto.startswith("//"):
             foto = "https:" + foto
         elif foto.startswith("/"):
             foto = "/".join(url.split("/")[:3]) + foto
-        return None if "placeholder" in foto.lower() else foto
-    except requests.RequestException:
-        return None
+        if "placeholder" in foto.lower():
+            foto = None
+    return preco, foto
 
 
 def cacar(db, api, nichos=None, desconto_minimo=None, log=print):
@@ -258,12 +273,16 @@ def cacar(db, api, nichos=None, desconto_minimo=None, log=print):
     prontas = []
     for o in ofertas.values():
         org = o.pop("_org")
-        if not o.get("imagem_url"):
-            o["imagem_url"] = foto_da_pagina(o.pop("_pagina", None) or o["link_afiliado"])
-            time.sleep(0.5)
-            if not o["imagem_url"]:
-                log(f"  - sem foto, ignorada: {o['nome'][:50]}")
-                continue
+        # confere o preço na página da loja (o catálogo da Lomadee pode estar errado ou velho)
+        preco_loja, foto = ler_pagina(o["link_afiliado"])
+        time.sleep(0.5)
+        if not preco_loja or abs(preco_loja - o["preco"]) / preco_loja > 0.03:
+            log(f"  - preço não confere (Lomadee R$ {o['preco']} x loja R$ {preco_loja}), ignorada: {o['nome'][:45]}")
+            continue
+        o["imagem_url"] = o.get("imagem_url") or foto
+        if not o["imagem_url"]:
+            log(f"  - sem foto, ignorada: {o['nome'][:50]}")
+            continue
         existente = db.obter_oferta(o["id"]) if hasattr(db, "obter_oferta") else None
         if existente and str(existente.get("link_afiliado", "")).startswith("https://lmdee.link/"):
             o["link_afiliado"] = existente["link_afiliado"]

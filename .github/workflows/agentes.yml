@@ -22,7 +22,6 @@ on:
           - terabyte
           - imagens
           - shopinfo
-          - diag
 
 concurrency:
   group: agentes-${{ github.event.inputs.modo }}

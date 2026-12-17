@@ -175,18 +175,6 @@ def shopinfo():
     filtro.filtrar(db)
 
 
-def diag_pcyes():
-    """Teste: onde está o preço na página da PCYES (para conferir o preço da Lomadee)."""
-    import requests, re
-    ua = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36"}
-    r = requests.get("https://lmdee.link/NRcGM1BoUepG", headers=ua, timeout=40)
-    print("DIAG", r.status_code, r.url[:110])
-    t = r.text
-    for padrao in [r'"price"\s*:\s*"?([\d.,]+)', r'"priceAmount"[^}]{0,80}', r'product:price:amount"[^>]+content="([^"]+)"',
-                   r'"final_price"[^,]{0,40}', r'"regular_price"[^,]{0,60}', r'R\$\s?[\d.]+,\d{2}']:
-        print("DIAG", padrao[:30], re.findall(padrao, t)[:5])
-
-
 def entrada():
     """Rodada rápida (a cada 15 min): lê o que você mandou ao bot e já publica essas ofertas no canal."""
     from agentes import entrada_manual, publicadores
@@ -235,7 +223,7 @@ def simular():
 
 if __name__ == "__main__":
     modo = sys.argv[1] if len(sys.argv) > 1 else "ajuda"
-    acoes = {"ciclo": ciclo, "instagram": instagram, "whatsapp": whatsapp, "relatorio": relatorio, "simular": simular, "entrada": entrada, "lomadee": lomadee, "terabyte": terabyte, "imagens": imagens, "shopinfo": shopinfo, "diag": diag_pcyes,
+    acoes = {"ciclo": ciclo, "instagram": instagram, "whatsapp": whatsapp, "relatorio": relatorio, "simular": simular, "entrada": entrada, "lomadee": lomadee, "terabyte": terabyte, "imagens": imagens, "shopinfo": shopinfo,
              "anuncio": anuncio}
     if modo not in acoes:
         print(__doc__)
