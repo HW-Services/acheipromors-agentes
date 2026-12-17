@@ -144,20 +144,16 @@ def imagens():
         print("   ", o["loja"], "|", (o.get("nome") or "")[:40], "|", (o.get("imagem_url") or "")[:90])
     import requests, io
     from PIL import Image, ImageStat
-    for u in ["https://shopinfo.vteximg.com.br/arquivos/ids/1724147/1.png?v=639088522742170000",
-              "https://shopinfo.vteximg.com.br/arquivos/ids/1724147-1000-1000/1.png",
-              "https://shopinfo.vtexassets.com/arquivos/ids/1724147/1.png"]:
+    u = "https://shopinfo.vteximg.com.br/arquivos/ids/1724147/1.png?v=639088522742170000"
+    ua = designer._UA["User-Agent"]
+    for nome, h in [("padrao", {}), ("ua", {"User-Agent": ua}), ("ua+all", {"User-Agent": ua, "Accept": "*/*"}),
+                    ("ua+jpeg", {"User-Agent": ua, "Accept": "image/jpeg,image/png,*/*"}),
+                    ("ref", {"User-Agent": ua, "Accept": "*/*", "Referer": "https://www.shopinfo.com.br/"})]:
         try:
-            r = requests.get(u, timeout=30, headers=designer._UA)
-            info = f"{r.status_code} {r.headers.get('content-type')} {len(r.content)}b"
-            if r.ok and r.headers.get("content-type", "").startswith("image"):
-                im = Image.open(io.BytesIO(r.content))
-                info += f" mode={im.mode} {im.size} extrema={im.getextrema()}"
-                rgb = designer._para_rgb(im)
-                info += f" desvio={ImageStat.Stat(rgb.convert('L').resize((64,64))).stddev[0]:.1f}"
+            r = requests.get(u, timeout=30, headers=h)
+            print("DIAG", nome, r.status_code, r.headers.get("content-type"), len(r.content), r.text[:70] if not r.ok else "")
         except Exception as e:
-            info = str(e)[:100]
-        print("DIAG", u[-45:], "->", info)
+            print("DIAG", nome, str(e)[:80])
 
 
 def entrada():
