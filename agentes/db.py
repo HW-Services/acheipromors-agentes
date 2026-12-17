@@ -57,7 +57,7 @@ class SupabaseDB:
         """Insere ou atualiza a oferta (a repetição é controlada pelas publicações, não pelo status)."""
         existente = self.obter_oferta(oferta["id"])
         dados = dict(oferta)
-        dados["atualizado_em"] = iso(agora())
+        dados["atualizado_em"] = dados["preco_visto_em"] = iso(agora())
         if existente:
             self._patch("promo_ofertas", {"id": f"eq.{oferta['id']}"}, dados)
         else:
@@ -92,10 +92,27 @@ class SupabaseDB:
             return 0
         existentes = self.ids_existentes([o["id"] for o in ofertas])
         agora_iso = iso(agora())
-        linhas = [dict(o, atualizado_em=agora_iso) for o in ofertas]
+        linhas = [dict(o, atualizado_em=agora_iso, preco_visto_em=agora_iso) for o in ofertas]
         for lote in self._lotes(linhas, 200):
             self._post("promo_ofertas", lote, upsert=True)
         return sum(1 for o in ofertas if o["id"] not in existentes)
+
+    def ofertas_frescas(self, horas, limite=100):
+        """Aprovadas cujo preço foi conferido pelo caçador nas últimas `horas`."""
+        corte = iso(agora() - timedelta(hours=horas))
+        return self._get("promo_ofertas", {"status": "eq.aprovada", "preco_visto_em": f"gte.{corte}",
+                                           "order": "score.desc.nullslast", "limit": limite})
+
+    def descartar_vencidas(self, horas):
+        """Fim da fila: aprovadas com preço conferido há mais de `horas` saem (o caçador traz de volta se ainda valer)."""
+        corte = iso(agora() - timedelta(hours=horas))
+        r = requests.patch(f"{self.url}/rest/v1/promo_ofertas",
+                           params={"status": "eq.aprovada", "preco_visto_em": f"lt.{corte}"},
+                           headers=dict(self.h, Prefer="return=representation"),
+                           data=json.dumps({"status": "expirada", "motivo": f"preço com mais de {horas}h sem publicar"}),
+                           timeout=60)
+        r.raise_for_status()
+        return len(r.json())
 
     def historicos(self, ids, dias=30):
         """{oferta_id: [(quando, preço), ...]} para várias ofertas."""
@@ -204,6 +221,12 @@ class MemoriaDB:
 
     def atualizar_oferta(self, oferta_id, campos):
         self.ofertas_[oferta_id].update(campos)
+
+    def ofertas_frescas(self, horas, limite=100):
+        return self.ofertas("aprovada", limite)
+
+    def descartar_vencidas(self, horas):
+        return 0
 
     def ofertas(self, status, limite=50):
         lista = [o for o in self.ofertas_.values() if o.get("status") == status]

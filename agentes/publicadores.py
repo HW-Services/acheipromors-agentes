@@ -37,15 +37,22 @@ def _quando(o):
         return hora_local()
 
 
+def _visto(o):
+    v = o.get("preco_visto_em") or o.get("atualizado_em")
+    return datetime.fromisoformat(str(v)).astimezone(ZoneInfo(config.FUSO))
+
+
 def preco_fresco(o):
-    if o.get("loja") != "amazon":
-        return True
-    return (hora_local() - _quando(o)) <= timedelta(minutes=VALIDADE_PRECO_AMAZON_MIN)
+    """Preço conferido há pouco: Amazon 60 min (regra deles); demais lojas, a janela sem fila (3h)."""
+    idade = hora_local() - _visto(o)
+    if o.get("loja") == "amazon":
+        return idade <= timedelta(minutes=VALIDADE_PRECO_AMAZON_MIN)
+    return idade <= timedelta(hours=config.JANELA_PRECO_HORAS)
 
 
 def rodape_loja(o):
     if o.get("loja") == "amazon":
-        return f"Preço consultado em {_quando(o):%d/%m às %H:%M}. {AVISO_AMAZON}"
+        return f"Preço consultado em {_visto(o):%d/%m às %H:%M}. {AVISO_AMAZON}"
     return ""
 
 
@@ -119,7 +126,8 @@ def publicar_telegram(db, tg, limite=None, so_ids=None, log=print):
         log("Telegram: horário de silêncio, nada publicado")
         return 0
     feitos = 0
-    for o in intercalar(db.ofertas("aprovada", 100)):
+    candidatas = db.ofertas_frescas(config.JANELA_PRECO_HORAS, 150)
+    for o in intercalar(candidatas):
         if not preco_fresco(o):
             continue
         if feitos >= (limite or config.TELEGRAM_POR_CICLO):
@@ -132,7 +140,9 @@ def publicar_telegram(db, tg, limite=None, so_ids=None, log=print):
         db.registrar_pub(o["id"], "telegram", str(msg.get("message_id")))
         db.atualizar_oferta(o["id"], {"status": "publicada"})
         feitos += 1
-    log(f"Telegram: {feitos} ofertas publicadas no canal")
+    descartadas = db.descartar_vencidas(config.JANELA_PRECO_HORAS) if so_ids is None else 0
+    log(f"Telegram: {feitos} ofertas publicadas no canal"
+        + (f"; {descartadas} descartadas (preço com mais de {config.JANELA_PRECO_HORAS:g}h)" if descartadas else ""))
     return feitos
 
 
