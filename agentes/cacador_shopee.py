@@ -103,6 +103,13 @@ def _num(v):
         return None
 
 
+def preco_unico(no):
+    """True se o produto tem um preço só (sem variações com valores diferentes).
+    Produto com faixa de preço (ex.: R$ 10 a R$ 39,80) mostra outro valor a quem abre o link: não publicamos."""
+    pmin, pmax = _num(no.get("priceMin")), _num(no.get("priceMax"))
+    return bool(pmin) and (not pmax or abs(pmax - pmin) < 0.01)
+
+
 def normalizar(no, palavra=None):
     """Converte um item da Shopee no formato padrão de oferta."""
     preco = _num(no.get("priceMin")) or _num(no.get("price"))
@@ -141,7 +148,7 @@ def _buscar_com_paciencia(api, palavra, por_nicho, tentativas=3):
 
 def cacar(db, api, nichos=None, por_nicho=20, pausa=1.5, log=print):
     """Roda a busca em todos os nichos e salva tudo de uma vez (ofertas + histórico de preços)."""
-    ofertas, erros = {}, []
+    ofertas, erros, variacoes = {}, [], 0
     lista = nichos or config.nichos()
     for i, palavra in enumerate(lista):
         if i:
@@ -153,6 +160,9 @@ def cacar(db, api, nichos=None, por_nicho=20, pausa=1.5, log=print):
             log(f"  ! nicho '{palavra}' falhou: {str(e)[:120]}")
             continue
         for no in itens:
+            if not preco_unico(no):
+                variacoes += 1
+                continue
             oferta = normalizar(no, palavra)
             if oferta["preco"] and oferta["link_afiliado"]:
                 ofertas[oferta["id"]] = dict(oferta, status="nova")
@@ -162,6 +172,7 @@ def cacar(db, api, nichos=None, por_nicho=20, pausa=1.5, log=print):
     recentes = db.historicos(list(ofertas), dias=1)
     db.registrar_precos([(o["id"], o["preco"]) for o in lista_ofertas
                          if not recentes.get(o["id"]) or abs(recentes[o["id"]][-1][1] - o["preco"]) > 0.009])
+    log(f"  Shopee: {variacoes} produtos com preço variável ignorados (o link mostraria outro valor)")
     log(f"Caçador Shopee: {len(lista_ofertas)} ofertas lidas, {novas} novas, "
         f"{len(lista) - len(erros)}/{len(lista)} nichos ok")
     return len(lista_ofertas)

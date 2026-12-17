@@ -63,6 +63,10 @@ def normalizar(p):
             melhor = (preco, de)
     if not melhor:
         return None
+    # variações com preços diferentes: a página abre em outro valor, então não publicamos
+    precos = {round(_f(v.get("price")), 2) for v in p.get("variants") or [] if v.get("available", True)}
+    if len(precos) > 1:
+        return None
     preco, de = melhor
     imagens = p.get("images") or []
     foto = imagens[0].get("src") if imagens else None

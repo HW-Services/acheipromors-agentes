@@ -125,6 +125,32 @@ def legenda_instagram(o):
 
 
 # ---------- Telegram (canal) ----------
+_SHOPEE = None
+
+
+def conferir_preco(o, log=print):
+    """Última checagem, segundos antes do post: o preço ainda é exatamente o mesmo na loja?"""
+    global _SHOPEE
+    oid = str(o.get("id", ""))
+    if oid.startswith("shopee:"):
+        try:
+            from .cacador_shopee import ShopeeAPI, _num, preco_unico
+            _SHOPEE = _SHOPEE or ShopeeAPI()
+            n = _SHOPEE.item(oid.split(":")[1])
+        except Exception as e:
+            log(f"  - não deu para conferir na Shopee ({str(e)[:60]}), não publicada: {o.get('nome', '')[:40]}")
+            return False
+        if not n or not preco_unico(n) or abs((_num(n.get("priceMin")) or 0) - float(o["preco"])) > 0.01:
+            log(f"  - preço mudou/variável na Shopee (agora {n and n.get('priceMin')}), não publicada: {o.get('nome', '')[:40]}")
+            return False
+        return True
+    if oid.startswith("lomadee:"):
+        from .cacador_lomadee import ler_pagina, preco_na_pagina
+        pagina = o.get("_url_loja")
+        return True if pagina is None else preco_na_pagina(float(o["preco"]), ler_pagina(pagina)[2])
+    return True  # Shopinfo (catálogo da própria loja minutos antes) e ofertas manuais (preço informado por você)
+
+
 def publicar_telegram(db, tg, limite=None, so_ids=None, log=print, desde=None):
     """Sem fila: publica na hora o que acabou de ser descoberto e descarta o que sobrar.
     Nenhuma oferta sai sem foto do produto."""
@@ -145,6 +171,9 @@ def publicar_telegram(db, tg, limite=None, so_ids=None, log=print, desde=None):
         if not designer.tem_imagem(o):
             db.atualizar_oferta(o["id"], {"status": "rejeitada", "motivo": "sem imagem do produto"})
             log(f"  - sem imagem, descartada: {o.get('nome', '')[:50]}")
+            continue
+        if not conferir_preco(o, log):
+            db.atualizar_oferta(o["id"], {"status": "rejeitada", "motivo": "preço não confere na loja na hora de publicar"})
             continue
         msg = tg.foto(config.TELEGRAM_CANAL, designer.arte_post(o), legenda_telegram(o))
         db.registrar_pub(o["id"], "telegram", str(msg.get("message_id")))
