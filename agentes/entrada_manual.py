@@ -92,6 +92,14 @@ def interpretar(texto):
     }
 
 
+def nome_valido(nome):
+    """Recusa nomes que na verdade são preço/unidade (ex.: 'R$11,17/lot') ou curtos demais."""
+    nome = (nome or "").strip()
+    if len(nome) < 6 or re.match(r"^(R\$|US\$|\$)?\s*[\d.,]+", nome) or re.search(r"/\s*(lot|piece|pc|unid)", nome, re.I):
+        return False
+    return sum(c.isalpha() for c in nome) >= 4
+
+
 def processar(db, tg, log=print):
     """Lê as mensagens novas do seu chat com o bot e cadastra as ofertas. Devolve os IDs cadastrados."""
     admin = str(config.TELEGRAM_ADMIN_CHAT or "")
@@ -136,7 +144,11 @@ def processar(db, tg, log=print):
             tg.texto(admin, "Não consegui ler o preço nessa página. Mande de novo com o preço, assim:\n"
                             "<code>129,90\n" + html.escape(oferta["link_afiliado"]) + "</code>")
             continue
-        oferta["nome"] = oferta["nome"] or "Oferta imperdível"
+        if not nome_valido(oferta["nome"]):
+            tg.texto(admin, "Não consegui ler o nome do produto nessa página. Mande de novo com o nome na primeira linha, assim:\n"
+                            "<code>Fone Bluetooth XYZ\n" + f"{oferta['preco']:.2f}".replace(".", ",") + "\n"
+                            + html.escape(oferta["link_afiliado"]) + "</code>")
+            continue
         # manual = você já escolheu: entra aprovada e com prioridade alta
         oferta.update(status="aprovada", score=90 + (oferta["desconto_pct"] or 0) / 10, desconto_real=False,
                       motivo="cadastrada manualmente")
