@@ -147,25 +147,34 @@ def imagens():
 
 
 def diag_shopinfo():
-    """Teste: estrutura do novo site da Shopinfo (imagens e busca) e redirecionamento do link Lomadee."""
-    import requests, re
-    ua = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36",
-          "Accept-Language": "pt-BR,pt;q=0.9"}
-    r = requests.get("https://shopinfo.com.br/", headers=ua, timeout=40)
-    srcs = re.findall(r'<img[^>]+(?:src|data-src|srcset)="([^"]+)"', r.text)
-    print("DIAG imgs home:", [x[:120] for x in srcs[:6]])
-    links = sorted(set(re.findall(r'href="(/[^"#?]+)"', r.text)), key=len, reverse=True)
-    print("DIAG links:", links[:6])
-    for u in ["https://shopinfo.com.br/busca?q=headset+neologic", "https://shopinfo.com.br/search?q=headset+neologic",
-              "https://shopinfo.com.br/headset%20neologic"]:
+    """Teste: busca pública da Shopify (Shopinfo) + link de afiliado novo na Lomadee."""
+    import requests, json as _j
+    from agentes import cacador_lomadee
+    ua = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36"}
+    r = requests.get("https://shopinfo.com.br/search/suggest.json",
+                     params={"q": "Headset Gamer Neologic Ngx Dark", "resources[type]": "product", "resources[limit]": 3},
+                     headers=ua, timeout=40)
+    print("DIAG suggest", r.status_code)
+    prods = (r.json().get("resources") or {}).get("results", {}).get("products", []) if r.ok else []
+    for p in prods[:3]:
+        print("DIAG prod", _j.dumps({k: p.get(k) for k in ("title", "price", "compare_at_price_max", "available", "url", "image", "handle")}, ensure_ascii=False)[:500])
+    if prods:
+        h = prods[0]["handle"]
+        j = requests.get(f"https://shopinfo.com.br/products/{h}.js", headers=ua, timeout=40)
+        if j.ok:
+            d = j.json()
+            print("DIAG .js", d.get("title"), d.get("price"), d.get("compare_at_price"), d.get("available"), (d.get("featured_image") or "")[:100])
+        api = cacador_lomadee.LomadeeAPI()
+        org = next((m["id"] for m in api.marcas("shopinfo") if "shopinfo" in (m.get("name") or "").lower()), None)
+        b = api.marca(org) if org else {}
+        print("DIAG marca", org, b.get("name"), b.get("status"), (b.get("commission") or {}), [c.get("message") for c in b.get("channels") or []])
         try:
-            b = requests.get(u, headers=ua, timeout=40)
-            print("DIAG busca", u[-35:], b.status_code, len(b.text), [x[:110] for x in re.findall(r'<img[^>]+(?:src|data-src)="([^"]+)"', b.text)[:3]])
+            link = api.link_afiliado(org, "https://shopinfo.com.br" + prods[0]["url"].split("?")[0])
+            print("DIAG link novo", link)
+            rr = requests.get(link, headers=ua, timeout=40, allow_redirects=False)
+            print("DIAG link novo ->", rr.status_code, rr.headers.get("location", "")[:200])
         except Exception as e:
-            print("DIAG busca erro", str(e)[:80])
-    for u in ["https://lmdee.link/Btqaq3BDu9o", "https://lmdee.link/kPPMFDg3MVF7"]:
-        r = requests.get(u, headers=ua, timeout=40, allow_redirects=False)
-        print("DIAG lmdee", u[-12:], r.status_code, r.headers.get("location", "")[:150], r.text[:120].replace("\n", " "))
+            print("DIAG encurtador", str(e)[:200])
 
 
 def entrada():
