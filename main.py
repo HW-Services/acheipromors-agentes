@@ -144,16 +144,6 @@ def imagens():
         print("   ", o["loja"], "|", (o.get("nome") or "")[:40], "|", (o.get("imagem_url") or "")[:90])
     import requests, io
     from PIL import Image, ImageStat
-    u = "https://shopinfo.vteximg.com.br/arquivos/ids/1724147/1.png?v=639088522742170000"
-    ua = designer._UA["User-Agent"]
-    for nome, h in [("padrao", {}), ("ua", {"User-Agent": ua}), ("ua+all", {"User-Agent": ua, "Accept": "*/*"}),
-                    ("ua+jpeg", {"User-Agent": ua, "Accept": "image/jpeg,image/png,*/*"}),
-                    ("ref", {"User-Agent": ua, "Accept": "*/*", "Referer": "https://www.shopinfo.com.br/"})]:
-        try:
-            r = requests.get(u, timeout=30, headers=h)
-            print("DIAG", nome, r.status_code, r.headers.get("content-type"), len(r.content), r.text[:70] if not r.ok else "")
-        except Exception as e:
-            print("DIAG", nome, str(e)[:80])
 
 
 def entrada():

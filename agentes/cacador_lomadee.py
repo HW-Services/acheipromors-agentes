@@ -69,7 +69,7 @@ class LomadeeAPI:
 def lojas_escolhidas():
     """Lojas da Lomadee que o caçador usa (variável LOMADEE_LOJAS, separadas por vírgula).
     "*" (padrão) = todas as lojas com catálogo que liberam link para você."""
-    return [x.strip() for x in config.env("LOMADEE_LOJAS", "Shopinfo,PCYES").split(",") if x.strip()]
+    return [x.strip() for x in config.env("LOMADEE_LOJAS", "PCYES").split(",") if x.strip()]
 
 
 def info_loja(db, api, org_id, log=print):
