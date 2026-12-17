@@ -175,6 +175,20 @@ def shopinfo():
     filtro.filtrar(db)
 
 
+def diag_pcyes():
+    """Teste: de onde tirar a foto dos produtos da PCYES."""
+    import requests, re
+    ua = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36"}
+    u = "https://www.pcyes.com.br/cadeira-escritorio-ergonomica-magnus-cinza-pcemagcz"
+    r = requests.get(u, headers=ua, timeout=40)
+    print("DIAG pagina", r.status_code, r.url[:90], len(r.text), "| server:", r.headers.get("server"), r.headers.get("x-powered-by"))
+    print("DIAG og:image", re.findall(r'<meta[^>]+(?:property|name)="og:image"[^>]+content="([^"]+)"', r.text)[:2])
+    print("DIAG imgs", [x[:110] for x in re.findall(r'(https?://[^"\' ]+\.(?:jpg|jpeg|png|webp))', r.text)[:4]])
+    for extra in ["/products.json?limit=1", "/api/catalog_system/pub/products/search?ft=magnus&_from=0&_to=0"]:
+        t = requests.get("https://www.pcyes.com.br" + extra, headers=ua, timeout=40)
+        print("DIAG", extra[:40], t.status_code, t.headers.get("content-type"), t.text[:160].replace("\n", " "))
+
+
 def entrada():
     """Rodada rápida (a cada 15 min): lê o que você mandou ao bot e já publica essas ofertas no canal."""
     from agentes import entrada_manual, publicadores
@@ -223,7 +237,7 @@ def simular():
 
 if __name__ == "__main__":
     modo = sys.argv[1] if len(sys.argv) > 1 else "ajuda"
-    acoes = {"ciclo": ciclo, "instagram": instagram, "whatsapp": whatsapp, "relatorio": relatorio, "simular": simular, "entrada": entrada, "lomadee": lomadee, "terabyte": terabyte, "imagens": imagens, "shopinfo": shopinfo,
+    acoes = {"ciclo": ciclo, "instagram": instagram, "whatsapp": whatsapp, "relatorio": relatorio, "simular": simular, "entrada": entrada, "lomadee": lomadee, "terabyte": terabyte, "imagens": imagens, "shopinfo": shopinfo, "diag": diag_pcyes,
              "anuncio": anuncio}
     if modo not in acoes:
         print(__doc__)
