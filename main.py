@@ -209,6 +209,19 @@ def auditoria():
             print(f"AUD shopinfo | pub {pub} de {o.get('preco_antigo')} | agora {n and n['preco']} de {n and n['preco_antigo']} | {o['nome'][:40]}")
 
 
+def diag_pcyes():
+    import requests, re
+    from agentes.cacador_lomadee import _UA
+    for u in ["https://www.pcyes.com.br/monitor-gamer-pcyes-zmax-z49c-49-curvo-dqhd-120hz",
+              "https://www.pcyes.com.br/cadeira-escritorio-ergonomica-magnus-cinza-pcemagcz"]:
+        t = requests.get(u, headers=_UA, timeout=40).text
+        for chave in ["final_price", "regular_price", "discount", "price_range", "special_price", "pix"]:
+            for m in re.finditer(chave, t):
+                print("DIAG", u[-20:], chave, "|", t[m.start():m.start() + 170].replace("\n", " "))
+                break
+        print("DIAG", u[-20:], "R$:", re.findall(r"R\$(?:\s|&nbsp;|\xa0)*[\d.]+,\d{2}", t)[:8])
+
+
 def entrada():
     """Rodada rápida (a cada 15 min): lê o que você mandou ao bot e já publica essas ofertas no canal."""
     from agentes import entrada_manual, publicadores
@@ -257,7 +270,7 @@ def simular():
 
 if __name__ == "__main__":
     modo = sys.argv[1] if len(sys.argv) > 1 else "ajuda"
-    acoes = {"ciclo": ciclo, "instagram": instagram, "whatsapp": whatsapp, "relatorio": relatorio, "simular": simular, "entrada": entrada, "lomadee": lomadee, "terabyte": terabyte, "imagens": imagens, "shopinfo": shopinfo, "auditoria": auditoria,
+    acoes = {"ciclo": ciclo, "instagram": instagram, "whatsapp": whatsapp, "relatorio": relatorio, "simular": simular, "entrada": entrada, "lomadee": lomadee, "terabyte": terabyte, "imagens": imagens, "shopinfo": shopinfo, "auditoria": auditoria, "diag": diag_pcyes,
              "anuncio": anuncio}
     if modo not in acoes:
         print(__doc__)
