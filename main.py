@@ -27,6 +27,21 @@ def _shopee():
         return None
 
 
+def _vez_de(fonte):
+    """Rodízio por hora (Brasília): 0=Shopee, 1=Shopinfo, 2=Lomadee/PCYES. Cada fonte caça a cada 3h,
+    mas o canal recebe ofertas recém-descobertas toda hora. Nada é caçado no horário de silêncio."""
+    from agentes import publicadores
+    agora = publicadores.hora_local()
+    if publicadores.em_silencio(agora):
+        print(f"Caçador {fonte}: horário de silêncio, sem caçada")
+        return False
+    vez = {"Shopee": 0, "Shopinfo": 1, "Lomadee": 2}[fonte]
+    if agora.hour % 3 != vez:
+        print(f"Caçador {fonte}: não é a vez desta hora")
+        return False
+    return True
+
+
 def ciclo():
     from agentes import cacador_shopee, entrada_manual, filtro, publicadores
     from agentes.telegram import Telegram
@@ -37,12 +52,8 @@ def ciclo():
         def cacar_se_for_hora():
             # Preço não muda de hora em hora: caça a cada 3h (economiza minutos do GitHub e a API da Shopee)
             import datetime as dt
-            ultima = db.get_estado("ultima_caca")
             agora = dt.datetime.now(dt.timezone.utc)
-            intervalo = float(config.env("CACA_INTERVALO_HORAS", 3))
-            if ultima and agora - dt.datetime.fromisoformat(ultima) < dt.timedelta(hours=intervalo) - dt.timedelta(minutes=10):
-                print("Caçador Shopee: próxima caçada mais tarde (roda a cada "
-                      f"{intervalo:g}h); publicando da fila")
+            if not _vez_de("Shopee"):
                 return
             # rodízio: cada caçada busca alguns nichos, a próxima continua de onde parou
             todos = config.nichos()
@@ -62,10 +73,8 @@ def ciclo():
 
         def cacar_lomadee():
             import datetime as dt
-            ultima = db.get_estado("ultima_caca_lomadee")
             agora = dt.datetime.now(dt.timezone.utc)
-            if ultima and agora - dt.datetime.fromisoformat(ultima) < dt.timedelta(hours=3) - dt.timedelta(minutes=10):
-                print("Caçador Lomadee: próxima caçada mais tarde")
+            if not _vez_de("Lomadee"):
                 return
             cacador_lomadee.cacar(db, cacador_lomadee.LomadeeAPI())
             db.set_estado("ultima_caca_lomadee", agora.isoformat())
@@ -74,10 +83,8 @@ def ciclo():
         def cacar_shopinfo():
             import datetime as dt
             from agentes import cacador_shopinfo
-            ultima = db.get_estado("ultima_caca_shopinfo")
             agora = dt.datetime.now(dt.timezone.utc)
-            if ultima and agora - dt.datetime.fromisoformat(ultima) < dt.timedelta(hours=3) - dt.timedelta(minutes=10):
-                print("Caçador Shopinfo: próxima caçada mais tarde")
+            if not _vez_de("Shopinfo"):
                 return
             cacador_shopinfo.cacar(db, cacador_lomadee.LomadeeAPI())
             db.set_estado("ultima_caca_shopinfo", agora.isoformat())

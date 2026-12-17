@@ -47,6 +47,8 @@ def _visto(o):
 def preco_fresco(o):
     """Preço conferido há pouco: Amazon 60 min (regra deles); demais lojas, a janela sem fila (3h)."""
     idade = hora_local() - _visto(o)
+    if str(o.get("id", "")).startswith("manual:") and o.get("loja") != "amazon":
+        return True
     if o.get("loja") == "amazon":
         return idade <= timedelta(minutes=VALIDADE_PRECO_AMAZON_MIN)
     return idade <= timedelta(hours=config.JANELA_PRECO_HORAS)
@@ -124,19 +126,20 @@ def legenda_instagram(o):
 
 # ---------- Telegram (canal) ----------
 def publicar_telegram(db, tg, limite=None, so_ids=None, log=print):
+    """Sem fila: publica na hora o que acabou de ser descoberto e descarta o que sobrar.
+    Nenhuma oferta sai sem foto do produto."""
     if em_silencio():
-        log("Telegram: horário de silêncio, nada publicado")
+        descartadas = db.descartar_vencidas(0) if so_ids is None else 0
+        log(f"Telegram: horário de silêncio, nada publicado ({descartadas} descartadas)")
         return 0
+    teto = limite or (len(so_ids) if so_ids else config.TELEGRAM_POR_CACADA)
     feitos = 0
-    candidatas = db.ofertas_frescas(config.JANELA_PRECO_HORAS, 150)
-    for o in intercalar(candidatas):
-        if not preco_fresco(o):
-            continue
-        if feitos >= (limite or config.TELEGRAM_POR_CICLO):
+    for o in intercalar(db.ofertas_frescas(config.JANELA_PRECO_HORAS, 300)):
+        if feitos >= teto:
             break
         if so_ids is not None and o["id"] not in so_ids:
             continue
-        if db.ja_publicada(o["id"], "telegram", config.FILTRO["dias_sem_repetir"]):
+        if not preco_fresco(o) or db.ja_publicada(o["id"], "telegram", config.FILTRO["dias_sem_repetir"]):
             continue
         if not designer.tem_imagem(o):
             db.atualizar_oferta(o["id"], {"status": "rejeitada", "motivo": "sem imagem do produto"})
@@ -146,9 +149,11 @@ def publicar_telegram(db, tg, limite=None, so_ids=None, log=print):
         db.registrar_pub(o["id"], "telegram", str(msg.get("message_id")))
         db.atualizar_oferta(o["id"], {"status": "publicada"})
         feitos += 1
-    descartadas = db.descartar_vencidas(config.JANELA_PRECO_HORAS) if so_ids is None else 0
+        time.sleep(3)  # o Telegram limita ~20 mensagens por minuto num canal
+    # o que não foi publicado agora não espera: sai da fila (a próxima caçada traz de volta com preço novo)
+    descartadas = db.descartar_vencidas(0) if so_ids is None else 0
     log(f"Telegram: {feitos} ofertas publicadas no canal"
-        + (f"; {descartadas} descartadas (preço com mais de {config.JANELA_PRECO_HORAS:g}h)" if descartadas else ""))
+        + (f"; {descartadas} descartadas na hora (sem fila)" if descartadas else ""))
     return feitos
 
 

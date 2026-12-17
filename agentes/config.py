@@ -72,7 +72,9 @@ FILTRO = {
 # --- Ritmo de publicação ---
 TELEGRAM_POR_CICLO = int(env("TELEGRAM_POR_CICLO", 4))
 # Sem fila: oferta só é publicada até X horas depois de o caçador conferir o preço; depois disso é descartada
-JANELA_PRECO_HORAS = float(env("JANELA_PRECO_HORAS", 3))
+JANELA_PRECO_HORAS = float(env("JANELA_PRECO_HORAS", 1))
+# Sem fila: tudo que a caçada aprova é publicado na mesma rodada (as melhores, até este limite) e o resto é descartado na hora
+TELEGRAM_POR_CACADA = int(env("TELEGRAM_POR_CACADA", 15))
 INSTAGRAM_MAX_DIA = int(env("INSTAGRAM_MAX_DIA", 5))
 WHATSAPP_POR_LOTE = int(env("WHATSAPP_POR_LOTE", 6))
 HORA_SILENCIO_INICIO = int(env("HORA_SILENCIO_INICIO", 23))  # horário de Brasília

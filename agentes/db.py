@@ -100,16 +100,17 @@ class SupabaseDB:
     def ofertas_frescas(self, horas, limite=100):
         """Aprovadas cujo preço foi conferido pelo caçador nas últimas `horas`."""
         corte = iso(agora() - timedelta(hours=horas))
-        return self._get("promo_ofertas", {"status": "eq.aprovada", "preco_visto_em": f"gte.{corte}",
+        # ofertas manuais (preço informado por você) não vencem: saem assim que o canal abrir
+        return self._get("promo_ofertas", {"status": "eq.aprovada", "or": f"(preco_visto_em.gte.{corte},id.like.manual:*)",
                                            "order": "score.desc.nullslast", "limit": limite})
 
     def descartar_vencidas(self, horas):
         """Fim da fila: aprovadas com preço conferido há mais de `horas` saem (o caçador traz de volta se ainda valer)."""
         corte = iso(agora() - timedelta(hours=horas))
         r = requests.patch(f"{self.url}/rest/v1/promo_ofertas",
-                           params={"status": "eq.aprovada", "preco_visto_em": f"lt.{corte}"},
+                           params={"status": "eq.aprovada", "preco_visto_em": f"lt.{corte}", "id": "not.like.manual:*"},
                            headers=dict(self.h, Prefer="return=representation"),
-                           data=json.dumps({"status": "expirada", "motivo": f"preço com mais de {horas}h sem publicar"}),
+                           data=json.dumps({"status": "expirada", "motivo": "não publicada na rodada em que foi descoberta"}),
                            timeout=60)
         r.raise_for_status()
         return len(r.json())
