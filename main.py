@@ -146,6 +146,27 @@ def imagens():
     from PIL import Image, ImageStat
 
 
+def diag_shopinfo():
+    """Teste: segue um link da Shopinfo e lista de onde vêm as imagens da página."""
+    import requests, re
+    ua = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36",
+          "Accept-Language": "pt-BR,pt;q=0.9"}
+    for u in ["https://lmdee.link/Btqaq3BDu9o", "https://www.shopinfo.com.br/"]:
+        try:
+            r = requests.get(u, headers=ua, timeout=40, allow_redirects=True)
+            print("DIAG", u, "->", r.status_code, r.url[:120], len(r.text))
+            og = re.findall(r'<meta[^>]+property="og:image"[^>]+content="([^"]+)"', r.text)
+            print("DIAG og:image", og[:2])
+            imgs = re.findall(r'(https?://[^"\' >]+\.(?:jpg|jpeg|png|webp)[^"\' >]*)', r.text)
+            dom = {}
+            for i in imgs:
+                d = i.split("/")[2]; dom.setdefault(d, i)
+            print("DIAG dominios:", {k: v[:110] for k, v in list(dom.items())[:8]})
+            print("DIAG titulo:", re.findall(r"<title>([^<]+)", r.text)[:1])
+        except Exception as e:
+            print("DIAG", u, "erro", str(e)[:120])
+
+
 def entrada():
     """Rodada rápida (a cada 15 min): lê o que você mandou ao bot e já publica essas ofertas no canal."""
     from agentes import entrada_manual, publicadores
@@ -194,7 +215,7 @@ def simular():
 
 if __name__ == "__main__":
     modo = sys.argv[1] if len(sys.argv) > 1 else "ajuda"
-    acoes = {"ciclo": ciclo, "instagram": instagram, "whatsapp": whatsapp, "relatorio": relatorio, "simular": simular, "entrada": entrada, "lomadee": lomadee, "terabyte": terabyte, "imagens": imagens,
+    acoes = {"ciclo": ciclo, "instagram": instagram, "whatsapp": whatsapp, "relatorio": relatorio, "simular": simular, "entrada": entrada, "lomadee": lomadee, "terabyte": terabyte, "imagens": imagens, "diag": diag_shopinfo,
              "anuncio": anuncio}
     if modo not in acoes:
         print(__doc__)
