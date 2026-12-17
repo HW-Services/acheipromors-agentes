@@ -69,7 +69,7 @@ class LomadeeAPI:
 def lojas_escolhidas():
     """Lojas da Lomadee que o caçador usa (variável LOMADEE_LOJAS, separadas por vírgula).
     "*" (padrão) = todas as lojas com catálogo que liberam link para você."""
-    return [x.strip() for x in config.env("LOMADEE_LOJAS", "PCYES").split(",") if x.strip()]
+    return [x.strip() for x in config.env("LOMADEE_LOJAS", "").split(",") if x.strip()]
 
 
 def info_loja(db, api, org_id, log=print):
@@ -218,6 +218,7 @@ def cacar(db, api, nichos=None, desconto_minimo=None, log=print):
     todas = escolhidas == ["*"]
     lojas = {} if todas else resolver_lojas(db, api, log)
     if not todas and not lojas:
+        log("Caçador Lomadee: nenhuma loja ativa (PCYES pausada até a conferência de preço)")
         return 0
     desconto_minimo = float(desconto_minimo if desconto_minimo is not None
                             else config.env("DESCONTO_MINIMO_TECH", 10))

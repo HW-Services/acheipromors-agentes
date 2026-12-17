@@ -17,6 +17,15 @@ def avaliar(oferta, historico, regras=None):
 
     if preco > r["preco_maximo"]:
         return False, 0, False, "preço acima do limite"
+    # travas de sanidade: dado de loja errado não vai para o canal
+    antigo = float(oferta.get("preco_antigo") or 0)
+    tech = str(oferta.get("id", "")).startswith(("lomadee:", "shopinfo:"))
+    if preco < float(config.env("PRECO_MINIMO", 5)):
+        return False, 0, False, f"preço suspeito (R$ {preco:.2f})"
+    if antigo and antigo / preco > 5:
+        return False, 0, False, f"preço 'de' absurdo (R$ {antigo:.2f} → R$ {preco:.2f})"
+    if desconto > (70 if tech else 85):
+        return False, 0, False, f"desconto improvável ({desconto:.0f}%)"
     if avaliacao is not None and avaliacao and avaliacao < r["avaliacao_minima"]:
         return False, 0, False, f"avaliação baixa ({avaliacao})"
     if vendas is not None and vendas < r["vendas_minimas"]:
