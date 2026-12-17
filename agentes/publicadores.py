@@ -39,6 +39,8 @@ def _quando(o):
 
 def _visto(o):
     v = o.get("preco_visto_em") or o.get("atualizado_em")
+    if not v:
+        return hora_local()  # simulação: oferta recém-criada
     return datetime.fromisoformat(str(v)).astimezone(ZoneInfo(config.FUSO))
 
 
