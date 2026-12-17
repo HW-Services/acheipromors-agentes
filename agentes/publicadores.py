@@ -145,9 +145,14 @@ def conferir_preco(o, log=print):
             return False
         return True
     if oid.startswith("lomadee:"):
-        from .cacador_lomadee import ler_pagina, preco_na_pagina
-        pagina = o.get("_url_loja")
-        return True if pagina is None else preco_na_pagina(float(o["preco"]), ler_pagina(pagina)[2])
+        from .cacador_lomadee import dados_do_site, ler_pagina, preco_na_pagina
+        pagina = ler_pagina(o["link_afiliado"])[2]  # o link de afiliado leva à página da loja
+        site = dados_do_site(pagina)
+        ok = (site["em_estoque"] and abs(site["preco"] - float(o["preco"])) < 0.01) if site \
+            else preco_na_pagina(float(o["preco"]), pagina)
+        if not ok:
+            log(f"  - preço/estoque mudou no site da loja, não publicada: {o.get('nome', '')[:40]}")
+        return ok
     return True  # Shopinfo (catálogo da própria loja minutos antes) e ofertas manuais (preço informado por você)
 
 

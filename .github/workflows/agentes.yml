@@ -23,7 +23,6 @@ on:
           - imagens
           - shopinfo
           - auditoria
-          - diag
 
 concurrency:
   group: agentes-${{ github.event.inputs.modo }}

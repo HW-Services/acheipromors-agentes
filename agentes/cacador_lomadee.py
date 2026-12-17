@@ -201,6 +201,28 @@ def preco_na_pagina(preco, texto):
     return re.search(r"R\$(?:\s|&nbsp;|\xa0|&#160;)*" + re.escape(reais_br(preco)) + r"(?!\d)", texto or "") is not None
 
 
+def dados_do_site(texto):
+    """Preços e estoque que a própria loja (PCYES, Magento) põe na página: fonte de verdade.
+    Devolve {"preco", "preco_antigo", "pix", "em_estoque"} ou None."""
+    import re
+    def achar(padrao):
+        m = re.search(padrao, texto or "")
+        return float(m.group(1)) if m else None
+    cheio = achar(r'"regular_price":\{"currency":"BRL","value":([\d.]+)')
+    final = achar(r'"final_price":\{"currency":"BRL","value":([\d.]+)')
+    especial = achar(r'"special_price":([\d.]+)')
+    estoque = re.search(r'"stock_status":"([A-Z_]+)"', texto or "")
+    if not cheio:
+        return None
+    preco = min([p for p in (final, especial, cheio) if p])
+    pix = None
+    m = re.search(r'PIX</span> com<!-- --> <span[^>]*>(\d+)<!-- -->% de desconto', texto or "")
+    if m:
+        pix = round(preco * (1 - int(m.group(1)) / 100), 2)
+    return {"preco": round(preco, 2), "preco_antigo": round(cheio, 2) if cheio > preco else None,
+            "pix": pix, "em_estoque": bool(estoque) and estoque.group(1) == "IN_STOCK"}
+
+
 def ler_pagina(url):
     """Abre a página do produto na loja: (preço cheio da página, foto, html). Fonte de verdade para conferir a Lomadee."""
     import html as _html
@@ -286,12 +308,20 @@ def cacar(db, api, nichos=None, desconto_minimo=None, log=print):
         # confere o preço na página da loja (o catálogo da Lomadee pode estar errado ou velho)
         preco_cheio, foto, pagina = ler_pagina(o["link_afiliado"])
         time.sleep(0.5)
-        if not preco_na_pagina(o["preco"], pagina):
+        site = dados_do_site(pagina)
+        if site:
+            # o preço publicado é SEMPRE o do site da loja (a Lomadee só serve para achar o produto)
+            if not site["em_estoque"]:
+                log(f"  - esgotado no site, ignorada: {o['nome'][:45]}")
+                continue
+            o["preco"], o["preco_antigo"] = site["preco"], site["preco_antigo"]
+            o["desconto_pct"] = round((1 - site["preco"] / site["preco_antigo"]) * 100, 1) if site["preco_antigo"] else 0
+            if o["desconto_pct"] < desconto_minimo:
+                log(f"  - no site o desconto é {o['desconto_pct']:.0f}%, ignorada: {o['nome'][:45]}")
+                continue
+        elif not preco_na_pagina(o["preco"], pagina):
             log(f"  - preço R$ {reais_br(o['preco'])} não aparece na página da loja, ignorada: {o['nome'][:45]}")
             continue
-        if o.get("preco_antigo") and preco_cheio and preco_cheio > o["preco"]:
-            o["preco_antigo"] = preco_cheio  # o 'de' passa a ser o preço cheio que a loja mostra
-            o["desconto_pct"] = round((1 - o["preco"] / preco_cheio) * 100, 1)
         o["imagem_url"] = o.get("imagem_url") or foto
         if not o["imagem_url"]:
             log(f"  - sem foto, ignorada: {o['nome'][:50]}")
