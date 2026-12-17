@@ -97,9 +97,9 @@ class SupabaseDB:
             self._post("promo_ofertas", lote, upsert=True)
         return sum(1 for o in ofertas if o["id"] not in existentes)
 
-    def ofertas_frescas(self, horas, limite=100):
-        """Aprovadas cujo preço foi conferido pelo caçador nas últimas `horas`."""
-        corte = iso(agora() - timedelta(hours=horas))
+    def ofertas_frescas(self, horas, limite=100, desde=None):
+        """Aprovadas cujo preço foi conferido pelo caçador nas últimas `horas` (ou a partir de `desde`)."""
+        corte = iso(desde) if desde else iso(agora() - timedelta(hours=horas))
         # ofertas manuais (preço informado por você) não vencem: saem assim que o canal abrir
         return self._get("promo_ofertas", {"status": "eq.aprovada", "or": f"(preco_visto_em.gte.{corte},id.like.manual:*)",
                                            "order": "score.desc.nullslast", "limit": limite})
@@ -223,7 +223,7 @@ class MemoriaDB:
     def atualizar_oferta(self, oferta_id, campos):
         self.ofertas_[oferta_id].update(campos)
 
-    def ofertas_frescas(self, horas, limite=100):
+    def ofertas_frescas(self, horas, limite=100, desde=None):
         return self.ofertas("aprovada", limite)
 
     def descartar_vencidas(self, horas):

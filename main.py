@@ -45,7 +45,9 @@ def _vez_de(fonte):
 def ciclo():
     from agentes import cacador_shopee, entrada_manual, filtro, publicadores
     from agentes.telegram import Telegram
+    import datetime as _dt
     db, tg = _db(), Telegram()
+    inicio = _dt.datetime.now(_dt.timezone.utc) - _dt.timedelta(seconds=5)
     etapas = [("entrada manual", lambda: entrada_manual.processar(db, tg))]
     api = _shopee()
     if api:
@@ -65,7 +67,7 @@ def ciclo():
             db.set_estado("ultima_caca", agora.isoformat())
         etapas.append(("caçador Shopee", cacar_se_for_hora))
     etapas += [("filtro", lambda: filtro.filtrar(db)),
-               ("Telegram", lambda: publicadores.publicar_telegram(db, tg))]
+               ("Telegram", lambda: publicadores.publicar_telegram(db, tg, desde=inicio))]
     import time
     # Lomadee (TeraByte e outras): liga sozinha com LOMADEE_TOKEN; caça a cada 3h
     if config.env("LOMADEE_TOKEN"):

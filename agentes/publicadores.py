@@ -64,7 +64,7 @@ def _grupo(o):
     """Shopee, Amazon, tecnologia (Lomadee) e manuais se revezam no canal."""
     oid = str(o.get("id", ""))
     if oid.startswith(("lomadee:", "shopinfo:")):
-        return "tecnologia"
+        return o.get("loja") or "tecnologia"
     if oid.startswith("manual:"):
         return "manual"
     return o.get("loja") or "outra"
@@ -125,7 +125,7 @@ def legenda_instagram(o):
 
 
 # ---------- Telegram (canal) ----------
-def publicar_telegram(db, tg, limite=None, so_ids=None, log=print):
+def publicar_telegram(db, tg, limite=None, so_ids=None, log=print, desde=None):
     """Sem fila: publica na hora o que acabou de ser descoberto e descarta o que sobrar.
     Nenhuma oferta sai sem foto do produto."""
     if em_silencio():
@@ -134,7 +134,8 @@ def publicar_telegram(db, tg, limite=None, so_ids=None, log=print):
         return 0
     teto = limite or (len(so_ids) if so_ids else config.TELEGRAM_POR_CACADA)
     feitos = 0
-    for o in intercalar(db.ofertas_frescas(config.JANELA_PRECO_HORAS, 300)):
+    # só o que foi descoberto nesta rodada (desde = início do ciclo) + ofertas manuais
+    for o in intercalar(db.ofertas_frescas(config.JANELA_PRECO_HORAS, 300, desde=desde)):
         if feitos >= teto:
             break
         if so_ids is not None and o["id"] not in so_ids:
