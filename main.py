@@ -71,6 +71,18 @@ def ciclo():
             db.set_estado("ultima_caca_lomadee", agora.isoformat())
         etapas.insert(2, ("caçador Lomadee", cacar_lomadee))
 
+        def cacar_shopinfo():
+            import datetime as dt
+            from agentes import cacador_shopinfo
+            ultima = db.get_estado("ultima_caca_shopinfo")
+            agora = dt.datetime.now(dt.timezone.utc)
+            if ultima and agora - dt.datetime.fromisoformat(ultima) < dt.timedelta(hours=3) - dt.timedelta(minutes=10):
+                print("Caçador Shopinfo: próxima caçada mais tarde")
+                return
+            cacador_shopinfo.cacar(db, cacador_lomadee.LomadeeAPI())
+            db.set_estado("ultima_caca_shopinfo", agora.isoformat())
+        etapas.insert(3, ("caçador Shopinfo", cacar_shopinfo))
+
         def publicar_cupons():
             from agentes import cupons
             cupons.publicar(db, tg, cacador_lomadee.LomadeeAPI(), limite=1)
@@ -146,35 +158,12 @@ def imagens():
     from PIL import Image, ImageStat
 
 
-def diag_shopinfo():
-    """Teste: busca pública da Shopify (Shopinfo) + link de afiliado novo na Lomadee."""
-    import requests, json as _j
-    from agentes import cacador_lomadee
-    ua = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36"}
-    r = requests.get("https://shopinfo.com.br/search/suggest.json",
-                     params={"q": "Headset Gamer Neologic Ngx Dark", "resources[type]": "product", "resources[limit]": 3},
-                     headers=ua, timeout=40)
-    print("DIAG suggest", r.status_code)
-    prods = (r.json().get("resources") or {}).get("results", {}).get("products", []) if r.ok else []
-    for p in prods[:3]:
-        print("DIAG prod", _j.dumps({k: p.get(k) for k in ("title", "price", "compare_at_price_max", "available", "url", "image", "handle")}, ensure_ascii=False)[:500])
-    if prods:
-        h = prods[0]["handle"]
-        j = requests.get(f"https://shopinfo.com.br/products/{h}.js", headers=ua, timeout=40)
-        if j.ok:
-            d = j.json()
-            print("DIAG .js", d.get("title"), d.get("price"), d.get("compare_at_price"), d.get("available"), (d.get("featured_image") or "")[:100])
-        api = cacador_lomadee.LomadeeAPI()
-        org = next((m["id"] for m in api.marcas("shopinfo") if "shopinfo" in (m.get("name") or "").lower()), None)
-        b = api.marca(org) if org else {}
-        print("DIAG marca", org, b.get("name"), b.get("status"), (b.get("commission") or {}), [c.get("message") for c in b.get("channels") or []])
-        try:
-            link = api.link_afiliado(org, "https://shopinfo.com.br" + prods[0]["url"].split("?")[0])
-            print("DIAG link novo", link)
-            rr = requests.get(link, headers=ua, timeout=40, allow_redirects=False)
-            print("DIAG link novo ->", rr.status_code, rr.headers.get("location", "")[:200])
-        except Exception as e:
-            print("DIAG encurtador", str(e)[:200])
+def shopinfo():
+    """Teste: caça na Shopinfo (catálogo da loja + link Lomadee) e filtra. Não publica."""
+    from agentes import cacador_lomadee, cacador_shopinfo, filtro
+    db = _db()
+    cacador_shopinfo.cacar(db, cacador_lomadee.LomadeeAPI())
+    filtro.filtrar(db)
 
 
 def entrada():
@@ -225,7 +214,7 @@ def simular():
 
 if __name__ == "__main__":
     modo = sys.argv[1] if len(sys.argv) > 1 else "ajuda"
-    acoes = {"ciclo": ciclo, "instagram": instagram, "whatsapp": whatsapp, "relatorio": relatorio, "simular": simular, "entrada": entrada, "lomadee": lomadee, "terabyte": terabyte, "imagens": imagens, "diag": diag_shopinfo,
+    acoes = {"ciclo": ciclo, "instagram": instagram, "whatsapp": whatsapp, "relatorio": relatorio, "simular": simular, "entrada": entrada, "lomadee": lomadee, "terabyte": terabyte, "imagens": imagens, "shopinfo": shopinfo,
              "anuncio": anuncio}
     if modo not in acoes:
         print(__doc__)

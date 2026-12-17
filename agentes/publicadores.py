@@ -61,7 +61,7 @@ def rodape_loja(o):
 def _grupo(o):
     """Shopee, Amazon, tecnologia (Lomadee) e manuais se revezam no canal."""
     oid = str(o.get("id", ""))
-    if oid.startswith("lomadee:"):
+    if oid.startswith(("lomadee:", "shopinfo:")):
         return "tecnologia"
     if oid.startswith("manual:"):
         return "manual"

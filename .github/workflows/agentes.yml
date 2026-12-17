@@ -21,7 +21,7 @@ on:
           - lomadee
           - terabyte
           - imagens
-          - diag
+          - shopinfo
 
 concurrency:
   group: agentes-${{ github.event.inputs.modo }}

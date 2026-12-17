@@ -37,7 +37,7 @@ def avaliar(oferta, historico, regras=None):
         maquiado = False
 
     # tecnologia (Lomadee/TeraByte) tem descontos menores e ticket alto: régua própria
-    minimo = float(config.env("DESCONTO_MINIMO_TECH", 10)) if str(oferta.get("id", "")).startswith("lomadee:") \
+    minimo = float(config.env("DESCONTO_MINIMO_TECH", 10)) if str(oferta.get("id", "")).startswith(("lomadee:", "shopinfo:")) \
         else r["desconto_minimo_pct"]
     if not desconto_real and desconto < minimo:
         return False, 0, False, f"desconto pequeno ({desconto:.0f}%)"
