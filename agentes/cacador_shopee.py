@@ -73,6 +73,13 @@ class ShopeeAPI:
         dados = self.consultar(QUERY_OFERTAS, {"keyword": palavra, "sortType": ordem, "page": pagina, "limit": limite})
         return dados["productOfferV2"]["nodes"] or []
 
+    def item(self, item_id):
+        """Consulta um produto pelo ID (preço atual, faixa de preço e desconto). None se não existir mais."""
+        q = ("{ productOfferV2(itemId: %d, limit: 1) { nodes { itemId productName price priceMin priceMax "
+             "priceDiscountRate imageUrl offerLink productLink } } }") % int(item_id)
+        nodes = self.consultar(q, {})["productOfferV2"]["nodes"] or []
+        return nodes[0] if nodes else None
+
     def comissoes(self, inicio_ts, fim_ts):
         """Soma a comissão estimada das compras entre dois horários (timestamps Unix)."""
         total, pedidos, scroll = 0.0, 0, None

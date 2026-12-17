@@ -1,3 +1,4 @@
+import time
 """Central dos agentes do acheipromors.
 
 Uso:
@@ -175,6 +176,39 @@ def shopinfo():
     filtro.filtrar(db)
 
 
+def auditoria():
+    """Compara o preço de tudo que foi publicado nas últimas 24h com o preço real de agora."""
+    import requests
+    from agentes import cacador_shopinfo
+    db = _db()
+    pubs = db._get("promo_publicacoes", {"canal": "eq.telegram", "order": "publicado_em.desc", "limit": 200,
+                                          "select": "oferta_id,publicado_em"})
+    ids = [p["oferta_id"] for p in pubs]
+    ofertas = {}
+    for i in range(0, len(ids), 60):
+        for o in db._get("promo_ofertas", {"id": "in.(" + ",".join(ids[i:i + 60]) + ")"}):
+            ofertas[o["id"]] = o
+    api = _shopee()
+    cat = {f"shopinfo:{p['id']}": cacador_shopinfo.normalizar(p) for p in cacador_shopinfo.catalogo()}
+    for p in pubs:
+        o = ofertas.get(p["oferta_id"])
+        if not o or o["id"].startswith(("manual:", "lomadee:")):
+            continue
+        pub = float(o["preco"])
+        if o["id"].startswith("shopee:"):
+            try:
+                n = api.item(o["id"].split(":")[1])
+            except Exception as e:
+                print("AUD shopee erro", str(e)[:80]); continue
+            if not n:
+                print(f"AUD shopee SUMIU | {o['nome'][:40]}"); continue
+            print(f"AUD shopee | pub {pub} | agora price={n.get('price')} min={n.get('priceMin')} max={n.get('priceMax')} desc={n.get('priceDiscountRate')} | {o['nome'][:40]}")
+            time.sleep(1)
+        elif o["id"].startswith("shopinfo:"):
+            n = cat.get(o["id"])
+            print(f"AUD shopinfo | pub {pub} de {o.get('preco_antigo')} | agora {n and n['preco']} de {n and n['preco_antigo']} | {o['nome'][:40]}")
+
+
 def entrada():
     """Rodada rápida (a cada 15 min): lê o que você mandou ao bot e já publica essas ofertas no canal."""
     from agentes import entrada_manual, publicadores
@@ -223,7 +257,7 @@ def simular():
 
 if __name__ == "__main__":
     modo = sys.argv[1] if len(sys.argv) > 1 else "ajuda"
-    acoes = {"ciclo": ciclo, "instagram": instagram, "whatsapp": whatsapp, "relatorio": relatorio, "simular": simular, "entrada": entrada, "lomadee": lomadee, "terabyte": terabyte, "imagens": imagens, "shopinfo": shopinfo,
+    acoes = {"ciclo": ciclo, "instagram": instagram, "whatsapp": whatsapp, "relatorio": relatorio, "simular": simular, "entrada": entrada, "lomadee": lomadee, "terabyte": terabyte, "imagens": imagens, "shopinfo": shopinfo, "auditoria": auditoria,
              "anuncio": anuncio}
     if modo not in acoes:
         print(__doc__)
