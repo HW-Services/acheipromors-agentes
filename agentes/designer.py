@@ -2,7 +2,7 @@
 import io
 
 import requests
-from PIL import Image, ImageDraw, ImageFont, ImageOps
+from PIL import ImageStat, Image, ImageDraw, ImageFont, ImageOps
 
 from . import config
 
@@ -92,17 +92,60 @@ def quebrar(draw, texto, fnt, largura, max_linhas):
     return linhas
 
 
+_CACHE_IMG = {}
+_UA = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36",
+       "Accept": "image/avif,image/webp,image/png,image/jpeg,image/*;q=0.8"}
+
+
+def _para_rgb(img):
+    """PNG com fundo transparente vira produto sobre fundo branco (sem isso pode sumir)."""
+    if img.mode in ("RGBA", "LA", "P"):
+        img = img.convert("RGBA")
+        fundo = Image.new("RGB", img.size, (255, 255, 255))
+        fundo.paste(img, mask=img.split()[-1])
+        return fundo
+    return img.convert("RGB")
+
+
+def _imagem_util(img):
+    """Recusa imagem minúscula ou praticamente de uma cor só (em branco)."""
+    if img.width < 120 or img.height < 120:
+        return False
+    desvio = ImageStat.Stat(img.convert("L").resize((64, 64))).stddev[0]
+    return desvio > 6
+
+
 def carregar_imagem(url):
     if not url:
         return None
+    if url in _CACHE_IMG:
+        return _CACHE_IMG[url]
+    img = None
     try:
         if url.startswith("file://"):
-            return Image.open(url[7:]).convert("RGB")
-        r = requests.get(url, timeout=30)
-        r.raise_for_status()
-        return Image.open(io.BytesIO(r.content)).convert("RGB")
+            img = _para_rgb(Image.open(url[7:]))
+        else:
+            for tentativa in range(2):
+                try:
+                    r = requests.get(url, timeout=30, headers=_UA)
+                    r.raise_for_status()
+                    img = _para_rgb(Image.open(io.BytesIO(r.content)))
+                    break
+                except Exception:
+                    if tentativa == 0:
+                        import time
+                        time.sleep(2)
+        if img is not None and not _imagem_util(img):
+            img = None
     except Exception:
-        return None
+        img = None
+    _CACHE_IMG[url] = img
+    return img
+
+
+def tem_imagem(oferta):
+    """True se a foto do produto baixa e é utilizável. Oferta sem foto não é publicada."""
+    return carregar_imagem(oferta.get("imagem_url")) is not None
 
 
 def _cartao_produto(img, tam):

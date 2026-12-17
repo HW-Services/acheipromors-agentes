@@ -128,6 +128,24 @@ def terabyte():
         print("-----\n" + cupons.mensagem(i) + ("\n[com banner]" if i.get("banner") else ""))
 
 
+def imagens():
+    """Confere a foto de todas as ofertas aprovadas e descarta as que não têm foto utilizável."""
+    from agentes import designer
+    db = _db()
+    ok, ruins = 0, []
+    for o in db.ofertas("aprovada", 400):
+        if designer.tem_imagem(o):
+            ok += 1
+        else:
+            ruins.append(o)
+            db.atualizar_oferta(o["id"], {"status": "rejeitada", "motivo": "sem imagem do produto"})
+    print(f"Imagens: {ok} ok, {len(ruins)} sem foto descartadas")
+    for o in ruins[:8]:
+        print("   ", o["loja"], "|", (o.get("nome") or "")[:40], "|", (o.get("imagem_url") or "")[:90])
+    teste = designer.carregar_imagem("https://shopinfo.vteximg.com.br/arquivos/ids/1724147/1.png?v=639088522742170000")
+    print("headset Neologic:", teste.size if teste else "sem imagem")
+
+
 def entrada():
     """Rodada rápida (a cada 15 min): lê o que você mandou ao bot e já publica essas ofertas no canal."""
     from agentes import entrada_manual, publicadores
@@ -176,7 +194,7 @@ def simular():
 
 if __name__ == "__main__":
     modo = sys.argv[1] if len(sys.argv) > 1 else "ajuda"
-    acoes = {"ciclo": ciclo, "instagram": instagram, "whatsapp": whatsapp, "relatorio": relatorio, "simular": simular, "entrada": entrada, "lomadee": lomadee, "terabyte": terabyte,
+    acoes = {"ciclo": ciclo, "instagram": instagram, "whatsapp": whatsapp, "relatorio": relatorio, "simular": simular, "entrada": entrada, "lomadee": lomadee, "terabyte": terabyte, "imagens": imagens,
              "anuncio": anuncio}
     if modo not in acoes:
         print(__doc__)

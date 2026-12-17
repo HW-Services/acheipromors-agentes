@@ -155,7 +155,7 @@ def processar(db, tg, log=print):
         db.salvar_oferta(oferta)
         db.registrar_preco(oferta["id"], oferta["preco"])
         cadastradas.append(oferta["id"])
-        foto = "com foto" if oferta["imagem_url"] else "sem foto (mande uma foto se quiser)"
+        foto = "com foto" if oferta["imagem_url"] else "⚠️ SEM FOTO: não vai para o canal até você mandar a foto junto com o link"
         tg.texto(admin, f"✅ Cadastrada: <b>{html.escape(oferta['nome'])}</b> por R$ {oferta['preco']:.2f} "
                         f"({oferta['loja']}, {foto}). Vai para o canal agora.")
     log(f"Entrada manual: {len(cadastradas)} ofertas cadastradas")

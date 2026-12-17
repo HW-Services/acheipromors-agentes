@@ -169,11 +169,22 @@ def normalizar(prod, loja, palavra):
         "comissao_pct": loja.get("comissao"),
         "vendas": None,
         "avaliacao": None,
-        "imagem_url": imagens[0].get("url") if imagens else None,
+        "imagem_url": _imagem(imagens),
         "link_afiliado": prod.get("url"),  # trocado pelo link de afiliado logo abaixo
         "categoria": palavra,
         "origem": "api",
     }
+
+
+def _imagem(imagens):
+    """Primeira URL que é de fato uma imagem (algumas lojas mandam a página do produto no lugar)."""
+    for im in imagens:
+        u = (im.get("url") if isinstance(im, dict) else im) or ""
+        caminho = u.lower().split("?")[0]
+        if caminho.endswith((".jpg", ".jpeg", ".png", ".webp", ".gif")) or "/arquivos/ids/" in caminho \
+                or "/images/" in caminho or "img" in caminho.split("/")[2]:
+            return u
+    return None
 
 
 def cacar(db, api, nichos=None, desconto_minimo=None, log=print):

@@ -20,6 +20,7 @@ on:
           - anuncio
           - lomadee
           - terabyte
+          - imagens
 
 concurrency:
   group: agentes-${{ github.event.inputs.modo }}

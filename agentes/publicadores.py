@@ -138,6 +138,10 @@ def publicar_telegram(db, tg, limite=None, so_ids=None, log=print):
             continue
         if db.ja_publicada(o["id"], "telegram", config.FILTRO["dias_sem_repetir"]):
             continue
+        if not designer.tem_imagem(o):
+            db.atualizar_oferta(o["id"], {"status": "rejeitada", "motivo": "sem imagem do produto"})
+            log(f"  - sem imagem, descartada: {o.get('nome', '')[:50]}")
+            continue
         msg = tg.foto(config.TELEGRAM_CANAL, designer.arte_post(o), legenda_telegram(o))
         db.registrar_pub(o["id"], "telegram", str(msg.get("message_id")))
         db.atualizar_oferta(o["id"], {"status": "publicada"})
@@ -157,7 +161,7 @@ def montar_fila_whatsapp(db, tg, log=print):
             continue
         if len(escolhidas) >= config.WHATSAPP_POR_LOTE:
             break
-        if not db.ja_publicada(o["id"], "whatsapp_fila", config.FILTRO["dias_sem_repetir"]):
+        if not db.ja_publicada(o["id"], "whatsapp_fila", config.FILTRO["dias_sem_repetir"]) and designer.tem_imagem(o):
             escolhidas.append(o)
     if not escolhidas:
         log("WhatsApp: nenhuma oferta nova para a fila")
@@ -254,7 +258,7 @@ def publicar_instagram(db, ig, log=print):
         return 0
     candidatas = intercalar(db.ofertas("publicada", 60) + db.ofertas("aprovada", 60))
     for o in candidatas:
-        if (o.get("score") or 0) < config.FILTRO["score_minimo_instagram"] or not preco_fresco(o):
+        if (o.get("score") or 0) < config.FILTRO["score_minimo_instagram"] or not preco_fresco(o) or not designer.tem_imagem(o):
             continue
         if db.ja_publicada(o["id"], "instagram_feed", 30):
             continue
