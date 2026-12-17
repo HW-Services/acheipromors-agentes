@@ -187,6 +187,32 @@ def _imagem(imagens):
     return None
 
 
+_UA = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) "
+                     "Chrome/131.0 Safari/537.36", "Accept-Language": "pt-BR,pt;q=0.9"}
+
+
+def foto_da_pagina(url):
+    """Quando a Lomadee não manda a foto, pega a imagem de compartilhamento (og:image) da página do produto."""
+    import html as _html
+    import re
+    try:
+        r = requests.get(url, headers=_UA, timeout=30)
+        if not r.ok:
+            return None
+        m = re.search(r'<meta[^>]+(?:property|name)="og:image"[^>]+content="([^"]+)"', r.text) or \
+            re.search(r'<meta[^>]+content="([^"]+)"[^>]+(?:property|name)="og:image"', r.text)
+        if not m:
+            return None
+        foto = _html.unescape(m.group(1))
+        if foto.startswith("//"):
+            foto = "https:" + foto
+        elif foto.startswith("/"):
+            foto = "/".join(url.split("/")[:3]) + foto
+        return None if "placeholder" in foto.lower() else foto
+    except requests.RequestException:
+        return None
+
+
 def cacar(db, api, nichos=None, desconto_minimo=None, log=print):
     escolhidas = lojas_escolhidas()
     todas = escolhidas == ["*"]
@@ -231,6 +257,12 @@ def cacar(db, api, nichos=None, desconto_minimo=None, log=print):
     prontas = []
     for o in ofertas.values():
         org = o.pop("_org")
+        if not o.get("imagem_url"):
+            o["imagem_url"] = foto_da_pagina(o.pop("_pagina", None) or o["link_afiliado"])
+            time.sleep(0.5)
+            if not o["imagem_url"]:
+                log(f"  - sem foto, ignorada: {o['nome'][:50]}")
+                continue
         existente = db.obter_oferta(o["id"]) if hasattr(db, "obter_oferta") else None
         if existente and str(existente.get("link_afiliado", "")).startswith("https://lmdee.link/"):
             o["link_afiliado"] = existente["link_afiliado"]
