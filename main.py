@@ -142,8 +142,22 @@ def imagens():
     print(f"Imagens: {ok} ok, {len(ruins)} sem foto descartadas")
     for o in ruins[:8]:
         print("   ", o["loja"], "|", (o.get("nome") or "")[:40], "|", (o.get("imagem_url") or "")[:90])
-    teste = designer.carregar_imagem("https://shopinfo.vteximg.com.br/arquivos/ids/1724147/1.png?v=639088522742170000")
-    print("headset Neologic:", teste.size if teste else "sem imagem")
+    import requests, io
+    from PIL import Image, ImageStat
+    for u in ["https://shopinfo.vteximg.com.br/arquivos/ids/1724147/1.png?v=639088522742170000",
+              "https://shopinfo.vteximg.com.br/arquivos/ids/1724147-1000-1000/1.png",
+              "https://shopinfo.vtexassets.com/arquivos/ids/1724147/1.png"]:
+        try:
+            r = requests.get(u, timeout=30, headers=designer._UA)
+            info = f"{r.status_code} {r.headers.get('content-type')} {len(r.content)}b"
+            if r.ok and r.headers.get("content-type", "").startswith("image"):
+                im = Image.open(io.BytesIO(r.content))
+                info += f" mode={im.mode} {im.size} extrema={im.getextrema()}"
+                rgb = designer._para_rgb(im)
+                info += f" desvio={ImageStat.Stat(rgb.convert('L').resize((64,64))).stddev[0]:.1f}"
+        except Exception as e:
+            info = str(e)[:100]
+        print("DIAG", u[-45:], "->", info)
 
 
 def entrada():
