@@ -191,17 +191,27 @@ _UA = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.
                      "Chrome/131.0 Safari/537.36", "Accept-Language": "pt-BR,pt;q=0.9"}
 
 
+def reais_br(v):
+    return f"{v:,.2f}".replace(",", "X").replace(".", ",").replace("X", ".")
+
+
+def preco_na_pagina(preco, texto):
+    """True se o preço aparece escrito na página da loja (ex.: 'R$ 94,90' ou 'R$\xa04.654,91')."""
+    import re
+    return re.search(r"R\$(?:\s|&nbsp;|\xa0|&#160;)*" + re.escape(reais_br(preco)) + r"(?!\d)", texto or "") is not None
+
+
 def ler_pagina(url):
-    """Abre a página do produto na loja: (preço atual, foto). Fonte de verdade para conferir a Lomadee."""
+    """Abre a página do produto na loja: (preço cheio da página, foto, html). Fonte de verdade para conferir a Lomadee."""
     import html as _html
     import re
     try:
         r = requests.get(url, headers=_UA, timeout=30)
         if not r.ok:
-            return None, None
+                return None, None, ""
         t = r.text
     except requests.RequestException:
-        return None, None
+        return None, None, ""
     preco = None
     m = re.search(r'product:price:amount"[^>]*content="([\d.,]+)"', t) or \
         re.search(r'content="([\d.,]+)"[^>]*product:price:amount"', t) or \
@@ -225,7 +235,7 @@ def ler_pagina(url):
             foto = "/".join(url.split("/")[:3]) + foto
         if "placeholder" in foto.lower():
             foto = None
-    return preco, foto
+    return preco, foto, t
 
 
 def cacar(db, api, nichos=None, desconto_minimo=None, log=print):
@@ -274,11 +284,14 @@ def cacar(db, api, nichos=None, desconto_minimo=None, log=print):
     for o in ofertas.values():
         org = o.pop("_org")
         # confere o preço na página da loja (o catálogo da Lomadee pode estar errado ou velho)
-        preco_loja, foto = ler_pagina(o["link_afiliado"])
+        preco_cheio, foto, pagina = ler_pagina(o["link_afiliado"])
         time.sleep(0.5)
-        if not preco_loja or abs(preco_loja - o["preco"]) / preco_loja > 0.03:
-            log(f"  - preço não confere (Lomadee R$ {o['preco']} x loja R$ {preco_loja}), ignorada: {o['nome'][:45]}")
+        if not preco_na_pagina(o["preco"], pagina):
+            log(f"  - preço R$ {reais_br(o['preco'])} não aparece na página da loja, ignorada: {o['nome'][:45]}")
             continue
+        if o.get("preco_antigo") and preco_cheio and preco_cheio > o["preco"]:
+            o["preco_antigo"] = preco_cheio  # o 'de' passa a ser o preço cheio que a loja mostra
+            o["desconto_pct"] = round((1 - o["preco"] / preco_cheio) * 100, 1)
         o["imagem_url"] = o.get("imagem_url") or foto
         if not o["imagem_url"]:
             log(f"  - sem foto, ignorada: {o['nome'][:50]}")
