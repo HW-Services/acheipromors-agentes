@@ -147,24 +147,25 @@ def imagens():
 
 
 def diag_shopinfo():
-    """Teste: segue um link da Shopinfo e lista de onde vêm as imagens da página."""
+    """Teste: estrutura do novo site da Shopinfo (imagens e busca) e redirecionamento do link Lomadee."""
     import requests, re
     ua = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36",
           "Accept-Language": "pt-BR,pt;q=0.9"}
-    for u in ["https://lmdee.link/Btqaq3BDu9o", "https://www.shopinfo.com.br/"]:
+    r = requests.get("https://shopinfo.com.br/", headers=ua, timeout=40)
+    srcs = re.findall(r'<img[^>]+(?:src|data-src|srcset)="([^"]+)"', r.text)
+    print("DIAG imgs home:", [x[:120] for x in srcs[:6]])
+    links = sorted(set(re.findall(r'href="(/[^"#?]+)"', r.text)), key=len, reverse=True)
+    print("DIAG links:", links[:6])
+    for u in ["https://shopinfo.com.br/busca?q=headset+neologic", "https://shopinfo.com.br/search?q=headset+neologic",
+              "https://shopinfo.com.br/headset%20neologic"]:
         try:
-            r = requests.get(u, headers=ua, timeout=40, allow_redirects=True)
-            print("DIAG", u, "->", r.status_code, r.url[:120], len(r.text))
-            og = re.findall(r'<meta[^>]+property="og:image"[^>]+content="([^"]+)"', r.text)
-            print("DIAG og:image", og[:2])
-            imgs = re.findall(r'(https?://[^"\' >]+\.(?:jpg|jpeg|png|webp)[^"\' >]*)', r.text)
-            dom = {}
-            for i in imgs:
-                d = i.split("/")[2]; dom.setdefault(d, i)
-            print("DIAG dominios:", {k: v[:110] for k, v in list(dom.items())[:8]})
-            print("DIAG titulo:", re.findall(r"<title>([^<]+)", r.text)[:1])
+            b = requests.get(u, headers=ua, timeout=40)
+            print("DIAG busca", u[-35:], b.status_code, len(b.text), [x[:110] for x in re.findall(r'<img[^>]+(?:src|data-src)="([^"]+)"', b.text)[:3]])
         except Exception as e:
-            print("DIAG", u, "erro", str(e)[:120])
+            print("DIAG busca erro", str(e)[:80])
+    for u in ["https://lmdee.link/Btqaq3BDu9o", "https://lmdee.link/kPPMFDg3MVF7"]:
+        r = requests.get(u, headers=ua, timeout=40, allow_redirects=False)
+        print("DIAG lmdee", u[-12:], r.status_code, r.headers.get("location", "")[:150], r.text[:120].replace("\n", " "))
 
 
 def entrada():
